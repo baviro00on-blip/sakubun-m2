@@ -1,0 +1,4078 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>作文マスター！ゆめの成長絵巻</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js for sound effects and BGM -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: まるみのある見やすい日本語フォントと教科書体風フォント -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Klee+One:wght@600&family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background: linear-gradient(135deg, #fef9c3 0%, #ffedd5 50%, #fce7f3 100%);
+            user-select: none;
+            -webkit-user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* 原稿用紙のフォント */
+        .manuscript-font {
+            font-family: 'Klee One', serif;
+        }
+
+        /* 縦書き原稿用紙のグリッド構造（本物のように行と行の間に間隔を開ける） */
+        .genkou-board {
+            display: flex;
+            flex-direction: row-reverse; /* 右から左へ列（行）を並べる */
+            gap: 6px; /* 行と行の間のスペース */
+            background-color: #fffef9;
+            padding: 12px;
+            border: 3px solid #2e7d32;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), inset 0 0 15px rgba(46, 125, 50, 0.08);
+            overflow-x: auto;
+            max-width: 100%;
+        }
+
+        /* 1行（縦1列のマス目群） */
+        .genkou-col {
+            display: flex;
+            flex-direction: column;
+            border-top: 1.5px solid #4caf50;
+            border-left: 1.5px solid #4caf50;
+            border-right: 1.5px solid #4caf50;
+            background-color: #ffffff;
+            flex-shrink: 0;
+        }
+
+        /* 1マス */
+        .genkou-cell {
+            border-bottom: 1px solid #81c784;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            cursor: pointer;
+            transition: background-color 0.15s ease, transform 0.1s ease;
+            writing-mode: vertical-rl;
+            text-orientation: upright;
+            color: #1e293b;
+        }
+
+        .genkou-cell:hover {
+            background-color: #fef08a;
+        }
+
+        .genkou-cell.selected {
+            background-color: #fde047 !important;
+            box-shadow: inset 0 0 0 2.5px #eab308;
+            z-index: 10;
+        }
+
+        /* ヒント使用時のカーソル点灯アニメーション */
+        @keyframes hintBlink {
+            0%, 100% {
+                background-color: #fde047;
+                box-shadow: inset 0 0 0 3px #f59e0b, 0 0 12px #fbbf24;
+                transform: scale(1.06);
+            }
+            50% {
+                background-color: #fef08a;
+                box-shadow: inset 0 0 0 3px #ef4444, 0 0 18px #f59e0b;
+                transform: scale(1.12);
+            }
+        }
+
+        .genkou-cell.hint-blink {
+            animation: hintBlink 0.75s ease-in-out infinite;
+            z-index: 15;
+        }
+
+        .genkou-cell.fixed-highlight {
+            animation: fixedPop 0.8s ease-out;
+        }
+
+        /* 縦書きで長音符「ー」などが正しく縦向きに表示されるようにする */
+        .char-vertical-rotatable {
+            text-orientation: mixed;
+        }
+
+        /* （。」）を1マスに表示するレイアウト（「。」が右上、「」」が左上） */
+        .cell-combined-close {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+
+        .cell-combined-close .mark-maru {
+            position: absolute;
+            top: 2%;
+            right: 4%;
+            line-height: 1;
+            font-size: 0.85em;
+        }
+
+        .cell-combined-close .mark-kagi {
+            position: absolute;
+            top: 2%;
+            left: 4%;
+            line-height: 1;
+            font-size: 0.85em;
+        }
+
+        /* 行末の最後のマスにぶら下がりの句読点やカギ丸を一番下の枠からはみ出して縦に表示 */
+        .genkou-cell.has-burasage {
+            overflow: visible;
+            align-items: flex-end;
+            padding-bottom: 14%;
+        }
+
+        .burasage-overflow {
+            position: absolute;
+            top: 86%;
+            left: 0;
+            width: 100%;
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            justify-content: center;
+            font-size: 0.78em;
+            line-height: 1;
+            pointer-events: none;
+            z-index: 20;
+        }
+
+        .burasage-overflow .cell-combined-close {
+            position: relative;
+            width: 100%;
+            height: 1.1em;
+            writing-mode: horizontal-tb;
+        }
+
+        .burasage-overflow .cell-combined-close .mark-maru {
+            position: absolute;
+            top: 0;
+            right: 8%;
+            writing-mode: vertical-rl;
+            text-orientation: upright;
+        }
+
+        .burasage-overflow .cell-combined-close .mark-kagi {
+            position: absolute;
+            top: 0;
+            left: 8%;
+            writing-mode: vertical-rl;
+            text-orientation: upright;
+        }
+
+        @keyframes fixedPop {
+            0% { background-color: #bbf7d0; transform: scale(1.15); }
+            100% { background-color: transparent; transform: scale(1); }
+        }
+
+        /* 大きな赤い〇のアニメーション */
+        @keyframes circleDraw {
+            0% { transform: scale(0.3); opacity: 0; }
+            40% { transform: scale(1.1); opacity: 1; }
+            70% { transform: scale(1.0); opacity: 1; }
+            100% { transform: scale(1.05); opacity: 0; }
+        }
+
+        .big-circle-anim {
+            animation: circleDraw 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* 煙もくもくアニメーション */
+        @keyframes smokeRise {
+            0% { transform: translate(0, 20px) scale(0.4); opacity: 0; }
+            30% { opacity: 0.95; }
+            70% { opacity: 0.85; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(1.6); opacity: 0; }
+        }
+
+        .smoke-puff {
+            position: absolute;
+            background: radial-gradient(circle, #ffffff 30%, #e2e8f0 70%, rgba(255,255,255,0) 100%);
+            border-radius: 50%;
+            pointer-events: none;
+            animation: smokeRise 1.6s ease-out forwards;
+        }
+
+        /* キラッと輝くフラッシュ */
+        @keyframes sparkleFlash {
+            0% { transform: scale(0) rotate(0deg); opacity: 0; }
+            50% { transform: scale(1.3) rotate(180deg); opacity: 1; }
+            100% { transform: scale(0) rotate(360deg); opacity: 0; }
+        }
+
+        .sparkle-star {
+            position: absolute;
+            pointer-events: none;
+            animation: sparkleFlash 1.2s ease-in-out forwards;
+        }
+
+        /* キャラクターのぷかぷか浮遊アニメーション */
+        @keyframes floatIdle {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+
+        .char-float {
+            animation: floatIdle 2.5s ease-in-out infinite;
+        }
+
+        /* クリア回数5回以上のレインボー枠 */
+        @keyframes rainbowBorderShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .job-card-rainbow {
+            border: 5px solid transparent !important;
+            background-image: linear-gradient(#ffffff, #ffffff), linear-gradient(120deg, #ef4444, #f59e0b, #eab308, #22c55e, #3b82f6, #a855f7, #ec4899, #ef4444) !important;
+            background-origin: border-box !important;
+            background-clip: padding-box, border-box !important;
+            background-size: 100% 100%, 300% 300% !important;
+            animation: rainbowBorderShift 3s linear infinite;
+            box-shadow: 0 0 16px rgba(168, 85, 247, 0.45);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between text-slate-800">
+
+    <!-- ==========================================
+         1. タイトル＆スタート画面
+    ========================================== -->
+    <div id="screen-title" class="w-full max-w-2xl mx-auto p-6 flex flex-col items-center justify-center min-h-screen text-center">
+        <div class="bg-white/90 backdrop-blur-md rounded-3xl p-6 sm:p-10 shadow-2xl border-4 border-amber-300 w-full relative">
+            <div class="inline-block bg-amber-100 text-amber-800 font-bold px-4 py-1 rounded-full text-sm mb-3 border border-amber-300">
+                ✨ 小学生のさくぶんれんしゅうゲーム ✨
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-extrabold text-amber-600 drop-shadow-sm mb-2 tracking-wide">
+                さくぶんマスター！
+            </h1>
+            <h2 class="text-xl sm:text-2xl font-bold text-emerald-700 mb-6">
+                〜 ゆめのせいちょうえまき 〜
+            </h2>
+
+            <p class="text-slate-600 text-sm sm:text-base mb-8 leading-relaxed">
+                げんこうようしの まちがいを 直して、<br>
+                あこがれの しょくぎょうの 一人まえに せいちょうしよう！
+            </p>
+
+            <!-- スタートボタン群 -->
+            <div class="flex flex-col sm:flex-row gap-4 justify-center items-center w-full max-w-md mx-auto">
+                <button id="btn-continue" onclick="continueGame()" class="hidden w-full sm:w-1/2 bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-500 hover:to-emerald-700 text-white font-extrabold text-xl py-4 px-6 rounded-2xl shadow-lg transform transition active:scale-95 border-b-4 border-emerald-800">
+                    ▶ つづきから
+                    <span id="continue-info" class="block text-xs font-normal mt-1 text-emerald-100"></span>
+                </button>
+                <button onclick="goToSelectScreen()" class="w-full sm:w-1/2 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white font-extrabold text-xl py-4 px-6 rounded-2xl shadow-lg transform transition active:scale-95 border-b-4 border-orange-700">
+                    ★ さいしょから
+                </button>
+            </div>
+
+            <!-- 学年（漢字レベル）変更ボタン：トップ画面に常時表示 -->
+            <div class="mt-5 flex flex-col items-center justify-center">
+                <button id="btn-change-grade" onclick="openGradeModal()" class="inline-flex items-center gap-2 bg-sky-100 hover:bg-sky-200 active:scale-95 text-sky-900 font-extrabold py-2.5 px-6 rounded-2xl transition shadow-sm border-2 border-sky-300">
+                    <span>📚</span>
+                    <span>がくねんをかえる</span>
+                    <span id="current-grade-badge" class="bg-sky-600 text-white text-xs font-extrabold px-2.5 py-0.5 rounded-full">ひらがな</span>
+                </button>
+            </div>
+
+            <!-- 殿堂入りコレクションへのショートカット -->
+            <div class="mt-6 pt-6 border-t border-slate-200 flex flex-col items-center gap-3">
+                <button onclick="goToHallOfFameMenu()" class="inline-flex items-center gap-2 bg-purple-100 hover:bg-purple-200 text-purple-800 font-bold py-2.5 px-6 rounded-full transition shadow-sm border border-purple-300">
+                    <span>🏆</span>
+                    <span>でんどういりを みる</span>
+                    <span id="hof-count-badge" class="bg-purple-600 text-white text-xs px-2 py-0.5 rounded-full">0/10</span>
+                </button>
+
+                <!-- 任意で画像を手動指定したい場合のみ使える控えめなリンク（通常は自動読込） -->
+                <div id="manual-sprite-wrapper" class="text-xs text-slate-400 mt-1">
+                    <label class="cursor-pointer hover:text-amber-600 underline">
+                        📁 成長イラストシートを手動で読み込む
+                        <input type="file" id="manual-sprite-input" accept="image/*" multiple class="hidden">
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         1.5 学年（漢字レベル）選択モーダル
+    ========================================== -->
+    <div id="modal-grade" class="hidden fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl border-4 border-sky-400">
+            <div class="inline-block bg-sky-100 text-sky-800 font-extrabold px-4 py-1 rounded-full text-xs sm:text-sm mb-2 border border-sky-300">
+                📚 かんじの むずかしさ せってい
+            </div>
+            <h3 class="text-xl sm:text-2xl font-black text-slate-800 mb-2">
+                何年生までの 漢字を つかう？
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-500 mb-5">
+                ※ とちゅうの ステージは そのままで、つぎの ステージから かわるよ！
+            </p>
+
+            <div id="grade-options-grid" class="grid grid-cols-2 gap-2.5 mb-5">
+                <!-- JSで7つの選択肢ボタンを生成 -->
+            </div>
+
+            <button onclick="closeGradeModal()" class="w-full bg-slate-200 hover:bg-slate-300 active:scale-95 text-slate-700 font-extrabold py-3 px-6 rounded-2xl transition border-b-4 border-slate-400">
+                キャンセル
+            </button>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         2. 職業選択＆殿堂入り画面
+    ========================================== -->
+    <div id="screen-select" class="hidden w-full max-w-5xl mx-auto p-4 sm:p-6 flex flex-col items-center min-h-screen">
+        <div class="w-full flex items-center justify-between mb-4">
+            <button onclick="showScreen('screen-title')" class="bg-white hover:bg-slate-100 text-slate-700 font-bold py-2 px-4 rounded-xl shadow border border-slate-300 transition">
+                ← もどる
+            </button>
+            <div id="hof-banner" class="hidden bg-purple-600 text-white font-bold px-4 py-1.5 rounded-full text-sm shadow">
+                👑 クリアしたしょくぎょうをえらぶとせいちょうアニメがみられるよ！
+            </div>
+        </div>
+
+        <div class="bg-white/95 rounded-3xl p-5 sm:p-8 shadow-xl border-4 border-amber-300 w-full text-center">
+            <h2 id="select-screen-title" class="text-2xl sm:text-4xl font-extrabold text-amber-600 mb-2">
+                なにになりたいですか？
+            </h2>
+            <p id="select-screen-subtitle" class="text-slate-600 text-sm sm:text-base mb-6">
+                10この しょくぎょうの中から 1つ えらんでね！
+            </p>
+
+            <!-- 10職業のグリッド -->
+            <div id="job-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4">
+                <!-- JavaScriptで動的に10職業カードを生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         3. メインゲーム画面
+    ========================================== -->
+    <div id="screen-game" class="hidden w-full max-w-6xl mx-auto p-2 sm:p-4 flex flex-col min-h-screen">
+        <!-- ヘッダー（現在の職業・形態・イラスト・残り間違い数） -->
+        <header class="bg-white/95 rounded-2xl p-3 sm:px-6 shadow-md border-2 border-amber-300 flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-3">
+                <button onclick="returnToTitleFromGame()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-1.5 px-3 rounded-xl text-xs sm:text-sm border border-slate-300 transition">
+                    メニューへ
+                </button>
+                <!-- 現在のイラスト（小） -->
+                <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-amber-50 border-2 border-amber-400 overflow-hidden flex items-center justify-center shadow-inner shrink-0">
+                    <canvas id="header-char-canvas" width="96" height="96" class="w-full h-full object-contain"></canvas>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <span id="header-job-name" class="font-extrabold text-base sm:text-xl text-amber-700">ゆうしゃ</span>
+                        <span id="header-stage-badge" class="bg-amber-500 text-white font-bold text-xs sm:text-sm px-2.5 py-0.5 rounded-full">
+                            ステージ 1 / 10
+                        </span>
+                        <span id="header-grade-badge" class="bg-sky-600 text-white font-bold text-xs px-2.5 py-0.5 rounded-full">
+                            📚 ひらがな
+                        </span>
+                    </div>
+                    <div id="header-form-name" class="text-xs sm:text-sm font-bold text-slate-600">
+                        1. あかちゃん
+                    </div>
+                </div>
+            </div>
+
+            <!-- 残り間違い数とヒントボタン -->
+            <div class="flex items-center gap-3 sm:gap-4 ml-auto">
+                <button id="btn-hint" onclick="useHint()" class="bg-gradient-to-b from-yellow-300 to-amber-400 hover:from-yellow-400 hover:to-amber-500 active:scale-95 text-amber-950 font-extrabold rounded-2xl px-3 py-1.5 text-center shadow-sm border-2 border-amber-500 transition flex flex-col items-center justify-center">
+                    <span class="text-xs sm:text-sm leading-tight">💡 ヒント</span>
+                    <span id="hint-remaining-text" class="text-[11px] font-black text-amber-900">あと 3かい</span>
+                </button>
+                <div class="bg-rose-50 border-2 border-rose-300 rounded-2xl px-4 py-1.5 text-center shadow-sm">
+                    <span class="text-xs font-bold text-rose-600 block">のこりのまちがいは</span>
+                    <span id="remaining-errors-text" class="text-xl sm:text-2xl font-black text-rose-600">4こ</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- メッセージ＆ヒントバー（通常時は非表示でスッキリ表示） -->
+        <div id="feedback-bar" class="hidden w-full bg-white/90 border-2 border-sky-200 rounded-xl px-4 py-2 mb-3 text-center font-bold text-sm sm:text-base text-sky-800 shadow-sm min-h-[42px] flex items-center justify-center transition-all">
+        </div>
+
+        <!-- ゲームエリア（左・中央：縦書き原稿用紙 ／ 右：縦一列操作ボタン） -->
+        <main class="flex-1 flex flex-row items-stretch justify-center gap-2 sm:gap-4 pb-4 overflow-hidden">
+            <!-- 原稿用紙コンテナ -->
+            <div class="flex-1 bg-emerald-50/70 rounded-2xl p-2 sm:p-4 border-2 border-emerald-200 flex flex-col items-center justify-center relative overflow-auto shadow-inner">
+                <!-- ローディング表示 -->
+                <div id="loading-overlay" class="hidden absolute inset-0 bg-white/90 backdrop-blur-sm z-20 flex flex-col items-center justify-center rounded-2xl p-4">
+                    <div class="w-14 h-14 border-4 border-amber-400 border-t-transparent rounded-full animate-spin mb-3"></div>
+                    <p class="font-extrabold text-amber-700 text-lg sm:text-xl tracking-wide animate-pulse">
+                        ✨ Geminiが さくぶんを かんがえているよ... ✨
+                    </p>
+                </div>
+
+                <!-- 大きな赤い〇エフェクト -->
+                <div id="big-circle-overlay" class="hidden pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
+                    <div class="w-44 h-44 sm:w-64 sm:h-64 rounded-full border-[14px] sm:border-[18px] border-rose-500/90 shadow-2xl big-circle-anim"></div>
+                </div>
+
+                <!-- 全問正解後の全文確認・次へ進む案内（全問修正完了時のみ表示・作文より上側に配置） -->
+                <div id="stage-complete-confirm-bar" class="hidden mb-3 w-full max-w-md mx-auto">
+                    <div class="w-full bg-gradient-to-b from-emerald-400 to-emerald-600 text-white font-extrabold text-base sm:text-lg py-3 px-6 rounded-2xl shadow-lg border-b-4 border-emerald-800 text-center animate-bounce">
+                        かくにんができたら、タップしよう
+                    </div>
+                </div>
+
+                <!-- 縦書き原稿用紙本体 -->
+                <div id="genkou-container" class="genkou-board manuscript-font">
+                    <!-- JSで動的に行とマスを生成 -->
+                </div>
+
+                <!-- 原稿用紙のルールミニガイド -->
+                <div class="mt-2 text-[11px] sm:text-xs text-slate-500 flex flex-wrap justify-center gap-x-4 gap-y-1">
+                    <span>💡 だんらくのさいしょは1マスあける</span>
+                    <span>💡 かいわぶんでは、まえのぶんのさいごでかいぎょうする。どうようにかいわぶんのあとでもかいぎょうする。</span>
+                    <span>💡 ぎょうのあたまに「、」「。」はかかない（ぶらさげ）</span>
+                </div>
+            </div>
+
+            <!-- 画面右：縦一列の操作ボタンパネル -->
+            <aside class="w-20 sm:w-28 bg-white/95 rounded-2xl p-2 sm:p-3 border-2 border-amber-300 shadow-lg flex flex-col justify-between shrink-0">
+                <div class="text-center text-[11px] sm:text-xs font-extrabold text-amber-700 pb-1 border-b border-amber-200">
+                    なおすボタン
+                </div>
+                <div class="flex-1 flex flex-col justify-around gap-1.5 my-1">
+                    <button onclick="handleActionButton('、')" class="bg-amber-50 hover:bg-amber-100 active:bg-amber-200 border-2 border-amber-300 rounded-xl py-2 px-1 flex flex-col items-center justify-center shadow-sm transition touch-manipulation">
+                        <span class="text-xl sm:text-2xl font-black text-slate-800 leading-none">、</span>
+                        <span class="text-[10px] font-bold text-slate-500 mt-1">てん</span>
+                    </button>
+                    <button onclick="handleActionButton('。')" class="bg-amber-50 hover:bg-amber-100 active:bg-amber-200 border-2 border-amber-300 rounded-xl py-2 px-1 flex flex-col items-center justify-center shadow-sm transition touch-manipulation">
+                        <span class="text-xl sm:text-2xl font-black text-slate-800 leading-none">。</span>
+                        <span class="text-[10px] font-bold text-slate-500 mt-1">まる</span>
+                    </button>
+                    <button onclick="handleActionButton('「')" class="bg-amber-50 hover:bg-amber-100 active:bg-amber-200 border-2 border-amber-300 rounded-xl py-2 px-1 flex flex-col items-center justify-center shadow-sm transition touch-manipulation">
+                        <span class="text-xl sm:text-2xl font-black text-slate-800 leading-none" style="writing-mode: vertical-rl;">「</span>
+                        <span class="text-[10px] font-bold text-slate-500 mt-1">かぎかっこ</span>
+                    </button>
+                    <button onclick="handleActionButton('。」')" class="bg-amber-50 hover:bg-amber-100 active:bg-amber-200 border-2 border-amber-300 rounded-xl py-2 px-1 flex flex-col items-center justify-center shadow-sm transition touch-manipulation">
+                        <span class="text-xl sm:text-2xl font-black text-slate-800 leading-none" style="writing-mode: vertical-rl;">。」</span>
+                        <span class="text-[10px] font-bold text-slate-500 mt-1">とじかっこ</span>
+                    </button>
+                    <button onclick="handleActionButton('SPACE')" class="bg-emerald-50 hover:bg-emerald-100 active:bg-emerald-200 border-2 border-emerald-300 rounded-xl py-2 px-1 flex flex-col items-center justify-center shadow-sm transition touch-manipulation">
+                        <span class="text-xl sm:text-2xl font-black text-emerald-700 leading-none">▢</span>
+                        <span class="text-[10px] font-bold text-emerald-600 mt-1">スペース</span>
+                    </button>
+                    <button onclick="handleActionButton('↵')" class="bg-sky-50 hover:bg-sky-100 active:bg-sky-200 border-2 border-sky-300 rounded-xl py-2 px-1 flex flex-col items-center justify-center shadow-sm transition touch-manipulation">
+                        <span class="text-xl sm:text-2xl font-black text-sky-700 leading-none">↲</span>
+                        <span class="text-[10px] font-bold text-sky-500 mt-1">かいぎょう</span>
+                    </button>
+                    <button onclick="handleActionButton('BS')" class="bg-rose-50 hover:bg-rose-100 active:bg-rose-200 border-2 border-rose-300 rounded-xl py-2 px-1 flex flex-col items-center justify-center shadow-sm transition touch-manipulation">
+                        <span class="text-sm sm:text-base font-black text-rose-700 leading-none">BS･DEL</span>
+                        <span class="text-[10px] font-bold text-rose-500 mt-1">一もじさくじょ</span>
+                    </button>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <!-- ==========================================
+         4. ステージクリア＆成長演出モーダル
+    ========================================== -->
+    <div id="modal-evolution" class="hidden fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-gradient-to-b from-amber-50 to-white rounded-3xl p-6 sm:p-10 max-w-lg w-full text-center shadow-2xl border-4 border-amber-400 relative overflow-hidden">
+            <div class="inline-block bg-emerald-500 text-white font-extrabold px-5 py-1 rounded-full text-sm sm:text-base mb-3 shadow">
+                🎉 ステージクリア！ 🎉
+            </div>
+            <h3 id="evo-title" class="text-2xl sm:text-3xl font-black text-amber-700 mb-4">
+                おめでとう！ せいちょうするよ！
+            </h3>
+
+            <!-- キャラクター表示＆煙・光エフェクト領域 -->
+            <div class="relative w-56 h-56 sm:w-64 sm:h-64 mx-auto my-4 bg-gradient-to-tr from-amber-100 via-yellow-50 to-sky-100 rounded-3xl border-4 border-amber-300 flex items-center justify-center shadow-inner overflow-hidden">
+                <canvas id="evo-char-canvas" width="240" height="240" class="w-48 h-48 sm:w-56 sm:h-56 object-contain char-float transition-transform duration-500"></canvas>
+                <div id="evo-fx-layer" class="absolute inset-0 pointer-events-none"></div>
+            </div>
+
+            <p id="evo-desc" class="text-lg sm:text-xl font-extrabold text-slate-700 mb-6">
+                「1ばんめ」から「2ばんめ」へ！
+            </p>
+
+            <button id="btn-next-stage" onclick="proceedAfterEvolution()" class="hidden w-full bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 text-white font-extrabold text-xl py-4 px-8 rounded-2xl shadow-lg border-b-4 border-orange-700 transition transform active:scale-95">
+                つぎの ステージへ すすむ ▶
+            </button>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         5. 全10ステージクリア・エンディング画面（花火＆紙吹雪）
+    ========================================== -->
+    <div id="screen-ending" class="hidden fixed inset-0 z-50 bg-slate-950 flex flex-col items-center justify-center p-4 text-center overflow-hidden">
+        <!-- 花火・紙吹雪用フルスクリーンCanvas -->
+        <canvas id="fireworks-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+        <div class="relative z-10 bg-white/95 backdrop-blur-md rounded-3xl p-6 sm:p-10 max-w-xl w-full shadow-2xl border-4 border-yellow-400">
+            <div class="text-3xl sm:text-4xl mb-2">👑✨🎊✨👑</div>
+            <h2 class="text-2xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-500 via-rose-500 to-purple-600 mb-2">
+                おいわい！ でんどういり！
+            </h2>
+            <p id="ending-job-message" class="text-base sm:text-xl font-extrabold text-slate-700 mb-4">
+                りっぱな「ゆうしゃ」に せいちょうしたね！
+            </p>
+
+            <div class="w-52 h-52 sm:w-60 sm:h-60 mx-auto my-3 bg-gradient-to-b from-yellow-100 to-amber-50 rounded-3xl border-4 border-yellow-400 flex items-center justify-center shadow-lg">
+                <canvas id="ending-char-canvas" width="240" height="240" class="w-48 h-48 object-contain char-float"></canvas>
+            </div>
+
+            <p class="text-sm sm:text-base text-slate-600 font-bold mb-6">
+                10の ステージを すべて クリアしました！<br>
+                きみは もう さくぶんマスターだ！
+            </p>
+
+            <button onclick="finishEndingToMenu()" class="w-full bg-gradient-to-b from-purple-500 to-indigo-600 hover:from-purple-600 hover:to-indigo-700 text-white font-extrabold text-xl py-4 px-8 rounded-2xl shadow-lg border-b-4 border-indigo-900 transition transform active:scale-95">
+                メニューがめんへ もどる
+            </button>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         6. 殿堂入り・成長絵巻アニメーション鑑賞モーダル
+    ========================================== -->
+    <div id="modal-hof" class="hidden fixed inset-0 z-50 bg-slate-900/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-gradient-to-b from-purple-50 via-white to-amber-50 rounded-3xl p-6 sm:p-8 max-w-2xl w-full text-center shadow-2xl border-4 border-purple-400 relative">
+            <div class="flex items-center justify-between mb-3">
+                <span class="bg-purple-600 text-white font-bold px-3 py-1 rounded-full text-xs sm:text-sm">
+                    🏆 でんどういり せいちょうえまき
+                </span>
+                <button onclick="closeHofModal()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-4 py-1.5 rounded-full text-sm transition">
+                    ✕ とじる
+                </button>
+            </div>
+
+            <h3 id="hof-modal-job-title" class="text-2xl sm:text-3xl font-black text-purple-800 mb-1">
+                ゆうしゃの せいちょうの きろく
+            </h3>
+            <p id="hof-modal-stage-label" class="text-base sm:text-lg font-extrabold text-amber-600 mb-4">
+                1ばんめ（あかちゃん）
+            </p>
+
+            <!-- 大きく表示される成長アニメーションCanvas -->
+            <div class="w-60 h-60 sm:w-72 sm:h-72 mx-auto bg-white rounded-3xl border-4 border-purple-300 shadow-inner flex items-center justify-center mb-5 relative overflow-hidden">
+                <canvas id="hof-anim-canvas" width="280" height="280" class="w-56 h-56 sm:w-64 sm:h-64 object-contain char-float"></canvas>
+            </div>
+
+            <!-- 1〜10のステップインジケーター -->
+            <div id="hof-steps-bar" class="grid grid-cols-10 gap-1 sm:gap-2 mb-4">
+                <!-- JSで1〜10のインジケーターを生成 -->
+            </div>
+
+            <p class="text-xs text-slate-500">
+                ♪ なつかしい オルゴールの おんがくと いっしょに 1〜10の せいちょうを くりかえし さいせいちゅう ♪
+            </p>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // 0. 学年別（1〜6年）配当漢字マスタ＆作文表記変換サブスクリプト
+        // ==========================================
+        // 出典：文部科学省 学年別漢字配当表（添付PDF 1〜6年生ポスター準拠：計1,026字）
+        const ELEMENTARY_KANJI_BY_GRADE = {
+            // 1年生（80字）
+            1: '一右雨円王音下火花貝学気九休玉金空月犬見五口校左三山子四糸字耳七車手十出女小上森人水正生青夕石赤千川先早草足村大男竹中虫町天田土二日入年白八百文木本名目立力林六',
+            // 2年生（160字）
+            2: '引羽雲園遠何科夏家歌画回会海絵外角楽活間丸岩顔汽記帰弓牛魚京強教近兄形計元言原戸古午後語工公広交光考行高黄合谷国黒今才細作算止市矢姉思紙寺自時室社弱首秋週書少場色食心新親図数西声星晴切雪船線前組走多太体台地池知茶昼長鳥朝直通弟店点電刀冬当東答頭同道読内南肉馬売買麦半番父風分聞米歩母方北毎妹万明鳴毛門夜野友用来曜理里話',
+            // 3年生（200字）
+            3: '悪安暗医委意育員院飲運泳駅央横屋温化荷界開階寒感漢館岸起期客究急級宮球去橋業曲局銀区苦具君係軽血決研県庫湖向幸港号根祭皿仕死使始指歯詩次事持式実写者主守取酒受州拾終習集住重宿所暑助昭消商章勝乗植申身神真深進世整昔全相送想息速族他打対待代第題炭短談着注柱丁帳調追定庭笛鉄転都度投豆島湯登等動童農波配倍箱畑発反坂板皮悲美鼻筆氷表病秒品負部服福物平返勉放味命面問役薬由油有遊予羊洋葉陽様落流旅両緑礼列練路和',
+            // 4年生（202字）
+            4: '愛案以衣位茨印英栄塩岡億加果貨課芽賀改械害街各覚完官管関観願希季紀喜旗器機議求泣救給挙漁共協鏡競極熊訓軍郡径型景芸欠結建健験固功好香候康佐差菜最材埼昨札刷殺察参産散残士氏史司姉歯詩次事持式実写者主守取酒受州拾終習集住重宿所暑助昭消商章勝乗植申身神真深進世整昔全相送想息速族他打対待代第題炭短談着注柱丁帳調追定庭笛鉄転都度投豆島湯登等動童農波配倍箱畑発反坂板皮悲美鼻筆氷表病秒品負部服福物平返勉放味命面問役薬由油有遊予羊洋葉陽様落流旅両緑礼列練路和', // ※下段で厳密に202字へ再定義
+            // 5年生（193字）
+            5: '',
+            // 6年生（191字）
+            6: ''
+        };
+
+        // 添付PDF資料に基づく厳密な学年別配当漢字リスト（重複なし・各学年規定字数通り）
+        ELEMENTARY_KANJI_BY_GRADE[1] = '一右雨円王音下火花貝学気九休玉金空月犬見五口校左三山子四糸字耳七車手十出女小上森人水正生青夕石赤千川先早草足村大男竹中虫町天田土二日入年白八百文木本名目立力林六'; // 80字
+        ELEMENTARY_KANJI_BY_GRADE[2] = '引羽雲園遠何科夏家歌画回会海絵外角楽活間丸岩顔汽記帰弓牛魚京強教近兄形計元言原戸古午後語工公広交光考行高黄合谷国黒今才細作算止市矢姉思紙寺自時室社弱首秋週書少場色食心新親図数西声星晴切船線前組走多太体台地池知茶昼長鳥朝直通弟店点電刀冬当東答頭同道読内南肉馬売買麦半番父風分聞米歩母方北毎妹万明鳴毛門夜野友用来曜理里話'; // 160字
+        ELEMENTARY_KANJI_BY_GRADE[3] = '悪安暗医委意育員院飲運泳駅央横屋温化荷界開階寒感漢館岸起期客究急級宮球去橋業曲局銀区苦具君係軽血決研県庫湖向幸港号根祭皿仕死使始指歯詩次事持式実写者主守取酒受州拾終習集住重宿所暑助昭消商章勝乗植申身神真深進世整昔全相送想息速族他打対待代第題炭短談着注柱丁帳調追定庭笛鉄転都度投豆島湯登等動童農波配倍箱畑発反坂板皮悲美鼻筆氷表病秒品負部服福物平返勉放味命面問役薬由油有遊予羊洋葉陽様落流旅両緑礼列練路和'; // 200字
+        ELEMENTARY_KANJI_BY_GRADE[4] = '愛案以衣位茨印英栄塩岡億加果貨課芽賀改械害街各覚完官管関観願希季紀喜旗器機議求泣救給挙漁共協鏡競極熊訓軍郡径型景芸欠結建健験固功好香候康佐差菜最材埼昨札刷殺察参産散残士氏史司試児治辞失借種周祝順初松笑唱焼象照賞臣信成省清静席積折節説浅戦選然争倉巣束側続卒孫帯隊達単置仲貯兆腸低底停的典伝徒努灯堂働特得毒熱念敗梅博飯飛費必票標不夫付府副粉兵別辺変便包法望牧末満未民無約勇要養浴利陸良料量輪類令冷例歴連老労録'; // 202字
+        ELEMENTARY_KANJI_BY_GRADE[5] = '圧移因永営衛易益液演応往桜恩可仮価河過賀快解格確額刊幹慣眼基寄規技義逆久旧居許境均禁句群経潔件券険検限現減故個護効厚耕航鉱構興講混査再災妻採際在財罪殺雑酸賛支志枝師資飼示似識質舎謝授修述術準序招承証条状常情織職制性政勢精製税責績接設絶素総造像増則測属損退貸態団断築張提程適統銅導徳独任燃能破犯判版比肥非備貧布婦武復複仏編弁保墓報豊防貿暴務夢迷綿輸余預容率略留領'; // 193字
+        ELEMENTARY_KANJI_BY_GRADE[6] = '胃異遺域宇映延沿我灰拡革閣割株干巻看簡危机揮貴疑吸供胸郷勤筋系敬警劇激穴絹権憲源厳己呼誤后孝皇紅降鋼刻穀骨困砂座済裁策冊蚕至私姿視詞誌磁射捨尺若樹収宗就衆従縦縮熟純処署諸除将傷障城蒸針仁垂推寸盛聖誠舌宣専泉洗染善奏窓創装層操蔵臓存尊宅担探誕段暖値宙忠著庁頂潮賃痛展討党糖届難乳認納脳派拝背肺俳班晩否批秘俵腹奮並陛閉片補暮宝訪亡忘棒枚幕密盟模訳郵優幼欲翌乱卵覧裏律臨朗論'; // 191字
+
+        const GRADE_OPTIONS = [
+            { value: 0, label: 'ひらがな' },
+            { value: 1, label: '1年まで' },
+            { value: 2, label: '2年まで' },
+            { value: 3, label: '3年まで' },
+            { value: 4, label: '4年まで' },
+            { value: 5, label: '5年まで' },
+            { value: 6, label: '6年まで' }
+        ];
+
+        const GRADE_SETTING_STORAGE_KEY = 'sakubun_master_kanji_grade_v1';
+        let selectedKanjiGrade = 0; // デフォルトは従来と同じ「ひらがな」表記
+
+        function loadKanjiGradeSetting() {
+            try {
+                const raw = localStorage.getItem(GRADE_SETTING_STORAGE_KEY);
+                if (raw !== null) {
+                    const num = Number(raw);
+                    if (Number.isInteger(num) && num >= 0 && num <= 6) {
+                        selectedKanjiGrade = num;
+                    }
+                }
+            } catch (e) {
+                // 読み込み失敗時はデフォルト値を使用
+            }
+            updateGradeBadgeUI();
+        }
+
+        function saveKanjiGradeSetting() {
+            try {
+                localStorage.setItem(GRADE_SETTING_STORAGE_KEY, String(selectedKanjiGrade));
+            } catch (e) {
+                // 保存エラー無視
+            }
+            updateGradeBadgeUI();
+        }
+
+        function updateGradeBadgeUI() {
+            const found = GRADE_OPTIONS.find(opt => opt.value === selectedKanjiGrade);
+            const labelText = found ? found.label : 'ひらがな';
+            const badge = document.getElementById('current-grade-badge');
+            if (badge) {
+                badge.textContent = labelText;
+            }
+            const headerBadge = document.getElementById('header-grade-badge');
+            if (headerBadge) {
+                headerBadge.textContent = `📚 ${labelText}`;
+            }
+        }
+        // 作文内の語彙を、選択された学年の配当漢字のみを使って自然に表記する辞書（誤変換を防ぐため文脈・語形単位で厳密定義）
+        const VOCAB_KANJI_RULES = [
+            // 誤変換防止用の最優先フレーズ（部分一致による誤字を完全に防止）
+            { hira: 'たくさん', kanji: 'たくさん', minGrade: 1 },
+            { hira: 'とてもじょうずに', kanji: 'とても上手に', minGrade: 2 },
+            { hira: 'じょうずに', kanji: '上手に', minGrade: 2 },
+            { hira: 'そういうやりかたで', kanji: 'そういうやり方で', minGrade: 2 },
+            { hira: 'やりかた', kanji: 'やり方', minGrade: 2 },
+            { hira: 'うまく', kanji: 'うまく', minGrade: 1 },
+            { hira: 'まちがえずに', kanji: '間違えずに', minGrade: 99 },
+            { hira: 'いきました', kanji: '行きました', minGrade: 2 },
+            { hira: 'いきたい', kanji: '行きたい', minGrade: 2 },
+            { hira: 'きました', kanji: '来ました', minGrade: 2 },
+            { hira: 'かきました', kanji: '書きました', minGrade: 2 },
+            { hira: 'ききました', kanji: '聞きました', minGrade: 2 },
+            { hira: 'さいていました', kanji: '咲いていました', minGrade: 99 },
+            { hira: 'ひらいてみました', kanji: '開いてみました', minGrade: 3 },
+            { hira: 'みてみました', kanji: '見てみました', minGrade: 1 },
+            { hira: 'きいてみました', kanji: '聞いてみました', minGrade: 2 },
+            { hira: 'ためしてみる', kanji: '試してみる', minGrade: 4 },
+            { hira: 'つかいおわったら', kanji: '使い終わったら', minGrade: 3 },
+            { hira: 'となりのせきの', kanji: '隣の席の', minGrade: 6 },
+            { hira: 'せきから', kanji: '席から', minGrade: 4 },
+            { hira: 'せきに', kanji: '席に', minGrade: 4 },
+            { hira: 'せきの', kanji: '席の', minGrade: 4 },
+            { hira: 'ともだちと', kanji: '友達と', minGrade: 4 },
+            { hira: 'ともだちが', kanji: '友達が', minGrade: 4 },
+            { hira: 'ともだちの', kanji: '友達の', minGrade: 4 },
+            { hira: 'ともだちに', kanji: '友達に', minGrade: 4 },
+            { hira: 'ともだち', kanji: '友達', minGrade: 4 },
+            { hira: 'きれいなはこに', kanji: 'きれいな箱に', minGrade: 3 },
+            { hira: 'はこにいれて', kanji: '箱に入れて', minGrade: 3 },
+            { hira: 'はこに', kanji: '箱に', minGrade: 3 },
+            { hira: 'はこを', kanji: '箱を', minGrade: 3 },
+            { hira: 'おかあさんがくる', kanji: 'お母さんが来る', minGrade: 2 },
+            { hira: 'はるがくる', kanji: '春が来る', minGrade: 2 },
+            { hira: 'くるのが', kanji: '来るのが', minGrade: 2 },
+            { hira: 'わたしは', kanji: '私は', minGrade: 6 },
+            { hira: 'わたしも', kanji: '私も', minGrade: 6 },
+            { hira: 'わたしの', kanji: '私の', minGrade: 6 },
+            { hira: 'わたしに', kanji: '私に', minGrade: 6 },
+            { hira: 'わたし', kanji: '私', minGrade: 6 },
+            { hira: 'けしごむが', kanji: '消しゴムが', minGrade: 3 },
+            { hira: 'けしごむを', kanji: '消しゴムを', minGrade: 3 },
+            { hira: 'けしごむは', kanji: '消しゴムは', minGrade: 3 },
+            { hira: 'けしごむ', kanji: '消しゴム', minGrade: 3 },
+            { hira: 'いえるかな', kanji: '言えるかな', minGrade: 2 },
+            { hira: 'いえる', kanji: '言える', minGrade: 2 },
+
+            // 1年生〜6年生配当漢字の語彙ルール
+            { hira: 'なつやすみ', kanji: '夏休み', minGrade: 2 },
+            { hira: 'ふゆやすみ', kanji: '冬休み', minGrade: 2 },
+            { hira: 'やすみじかん', kanji: '休み時間', minGrade: 2 },
+            { hira: 'やすみのひ', kanji: '休みの日', minGrade: 1 },
+            { hira: 'やすみ', kanji: '休み', minGrade: 1 },
+            { hira: 'いちねんせい', kanji: '一年生', minGrade: 1 },
+            { hira: 'にねんせい', kanji: '二年生', minGrade: 1 },
+            { hira: 'さんねんせい', kanji: '三年生', minGrade: 1 },
+            { hira: 'よねんせい', kanji: '四年生', minGrade: 1 },
+            { hira: 'ごねんせい', kanji: '五年生', minGrade: 1 },
+            { hira: 'ろくねんせい', kanji: '六年生', minGrade: 1 },
+            { hira: 'がっこう', kanji: '学校', minGrade: 1 },
+            { hira: 'せんせい', kanji: '先生', minGrade: 1 },
+            { hira: 'おとこのこ', kanji: '男の子', minGrade: 1 },
+            { hira: 'おんなのこ', kanji: '女の子', minGrade: 1 },
+            { hira: 'おとこのひと', kanji: '男の人', minGrade: 1 },
+            { hira: 'おんなのひと', kanji: '女の人', minGrade: 1 },
+            { hira: 'おおきなこえ', kanji: '大きな声', minGrade: 2 },
+            { hira: 'おっきなこえ', kanji: 'おっきな声', minGrade: 2 },
+            { hira: 'おおきな', kanji: '大きな', minGrade: 1 },
+            { hira: 'おおきい', kanji: '大きい', minGrade: 1 },
+            { hira: 'おおきく', kanji: '大きく', minGrade: 1 },
+            { hira: 'ちいさな', kanji: '小さな', minGrade: 1 },
+            { hira: 'ちいさい', kanji: '小さい', minGrade: 1 },
+            { hira: 'あおいそら', kanji: '青い空', minGrade: 1 },
+            { hira: 'あおい', kanji: '青い', minGrade: 1 },
+            { hira: 'あかい', kanji: '赤い', minGrade: 1 },
+            { hira: 'しろい', kanji: '白い', minGrade: 1 },
+            { hira: 'くろい', kanji: '黒い', minGrade: 2 },
+            { hira: 'きいろい', kanji: '黄色い', minGrade: 2 },
+            { hira: 'ゆうやけ', kanji: '夕やけ', minGrade: 1 },
+            { hira: 'ゆうがた', kanji: '夕方', minGrade: 2 },
+            { hira: 'ゆうごはん', kanji: '夕ごはん', minGrade: 1 },
+            { hira: 'ゆうはん', kanji: '夕飯', minGrade: 4 },
+            { hira: 'あさごはん', kanji: '朝ごはん', minGrade: 2 },
+            { hira: 'ひるごはん', kanji: '昼ごはん', minGrade: 2 },
+            { hira: 'ばんごはん', kanji: '晩ごはん', minGrade: 6 },
+            { hira: 'おひる', kanji: 'お昼', minGrade: 2 },
+            { hira: 'あさに', kanji: '朝に', minGrade: 2 },
+            { hira: 'あさの', kanji: '朝の', minGrade: 2 },
+            { hira: 'かいがら', kanji: '貝がら', minGrade: 1 },
+            { hira: 'はなびら', kanji: '花びら', minGrade: 1 },
+            { hira: 'はなが', kanji: '花が', minGrade: 1 },
+            { hira: 'はなを', kanji: '花を', minGrade: 1 },
+            { hira: 'はなの', kanji: '花の', minGrade: 1 },
+            { hira: 'やまへ', kanji: '山へ', minGrade: 1 },
+            { hira: 'やまの', kanji: '山の', minGrade: 1 },
+            { hira: 'やまに', kanji: '山に', minGrade: 1 },
+            { hira: 'かわへ', kanji: '川へ', minGrade: 1 },
+            { hira: 'かわの', kanji: '川の', minGrade: 1 },
+            { hira: 'かわべ', kanji: '川辺', minGrade: 4 },
+            { hira: 'もりへ', kanji: '森へ', minGrade: 1 },
+            { hira: 'もりの', kanji: '森の', minGrade: 1 },
+            { hira: 'はやし', kanji: '林', minGrade: 1 },
+            { hira: 'いしがき', kanji: '石がき', minGrade: 1 },
+            { hira: 'おおきないし', kanji: '大きな石', minGrade: 1 },
+            { hira: 'いしを', kanji: '石を', minGrade: 1 },
+            { hira: 'くさ', kanji: '草', minGrade: 1 },
+            { hira: 'たけ', kanji: '竹', minGrade: 1 },
+            { hira: 'むし', kanji: '虫', minGrade: 1 },
+            { hira: 'いぬ', kanji: '犬', minGrade: 1 },
+            { hira: 'とり', kanji: '鳥', minGrade: 2 },
+            { hira: 'さかな', kanji: '魚', minGrade: 2 },
+            { hira: 'うし', kanji: '牛', minGrade: 2 },
+            { hira: 'うまを', kanji: '馬を', minGrade: 2 },
+            { hira: 'うまが', kanji: '馬が', minGrade: 2 },
+            { hira: 'うまの', kanji: '馬の', minGrade: 2 },
+            { hira: 'ひつじ', kanji: '羊', minGrade: 3 },
+            { hira: 'くまの', kanji: '熊の', minGrade: 4 },
+            { hira: 'くるま', kanji: '車', minGrade: 1 },
+            { hira: 'でんしゃ', kanji: '電車', minGrade: 2 },
+            { hira: 'じてんしゃ', kanji: '自転車', minGrade: 3 },
+            { hira: 'ひこうき', kanji: '飛行機', minGrade: 4 },
+            { hira: 'ふね', kanji: '船', minGrade: 2 },
+            { hira: 'まちづくり', kanji: '町づくり', minGrade: 1 },
+            { hira: 'まちが', kanji: '町が', minGrade: 1 },
+            { hira: 'まちを', kanji: '町を', minGrade: 1 },
+            { hira: 'まちの', kanji: '町の', minGrade: 1 },
+            { hira: 'むら', kanji: '村', minGrade: 1 },
+            { hira: 'たんぼ', kanji: '田んぼ', minGrade: 1 },
+            { hira: 'はたけ', kanji: '畑', minGrade: 3 },
+            { hira: 'つち', kanji: '土', minGrade: 1 },
+            { hira: 'みずしぶき', kanji: '水しぶき', minGrade: 1 },
+            { hira: 'みずを', kanji: '水を', minGrade: 1 },
+            { hira: 'みずが', kanji: '水が', minGrade: 1 },
+            { hira: 'みずの', kanji: '水の', minGrade: 1 },
+            { hira: 'つめたいみず', kanji: '冷たい水', minGrade: 4 },
+            { hira: 'ひが', kanji: '火が', minGrade: 1 },
+            { hira: 'ひを', kanji: '火を', minGrade: 1 },
+            { hira: 'おひさま', kanji: 'お日さま', minGrade: 1 },
+            { hira: 'おつきさま', kanji: 'お月さま', minGrade: 1 },
+            { hira: 'おとが', kanji: '音が', minGrade: 1 },
+            { hira: 'おとを', kanji: '音を', minGrade: 1 },
+            { hira: 'ねいろ', kanji: '音色', minGrade: 2 },
+            { hira: 'おんがく', kanji: '音楽', minGrade: 2 },
+            { hira: 'うたを', kanji: '歌を', minGrade: 2 },
+            { hira: 'うたが', kanji: '歌が', minGrade: 2 },
+            { hira: 'うたう', kanji: '歌う', minGrade: 2 },
+            { hira: 'うたい', kanji: '歌い', minGrade: 2 },
+            { hira: 'いろえんぴつ', kanji: '色えんぴつ', minGrade: 2 },
+            { hira: 'なまえ', kanji: '名前', minGrade: 2 },
+            { hira: 'もじ', kanji: '文字', minGrade: 1 },
+            { hira: 'かんじ', kanji: '漢字', minGrade: 3 },
+            { hira: 'ぶんしょうだい', kanji: '文章題', minGrade: 3 },
+            { hira: 'ぶんしょう', kanji: '文章', minGrade: 3 },
+            { hira: 'ぶんが', kanji: '文が', minGrade: 1 },
+            { hira: 'ほんを', kanji: '本を', minGrade: 1 },
+            { hira: 'ほんや', kanji: '本や', minGrade: 1 },
+            { hira: 'ほんの', kanji: '本の', minGrade: 1 },
+            { hira: 'えほん', kanji: '絵本', minGrade: 2 },
+            { hira: 'えをか', kanji: '絵をか', minGrade: 2 },
+            { hira: 'えが', kanji: '絵が', minGrade: 2 },
+            { hira: 'ずこう', kanji: '図工', minGrade: 2 },
+            { hira: 'こくご', kanji: '国語', minGrade: 2 },
+            { hira: 'さんすう', kanji: '算数', minGrade: 2 },
+            { hira: 'りかの', kanji: '理科の', minGrade: 2 },
+            { hira: 'しゃかい', kanji: '社会', minGrade: 2 },
+            { hira: 'たいいく', kanji: '体育', minGrade: 3 },
+            { hira: 'じゅぎょう', kanji: '授業', minGrade: 5 },
+            { hira: 'しゅくだい', kanji: '宿題', minGrade: 3 },
+            { hira: 'べんきょう', kanji: '勉強', minGrade: 3 },
+            { hira: 'れんしゅう', kanji: '練習', minGrade: 3 },
+            { hira: 'はっぴょうかい', kanji: '発表会', minGrade: 3 },
+            { hira: 'はっぴょう', kanji: '発表', minGrade: 3 },
+            { hira: 'うんどうかい', kanji: '運動会', minGrade: 3 },
+            { hira: 'えんそく', kanji: '遠足', minGrade: 2 },
+            { hira: 'さんかんび', kanji: '参観日', minGrade: 4 },
+            { hira: 'としょしつ', kanji: '図書室', minGrade: 2 },
+            { hira: 'きょうしつ', kanji: '教室', minGrade: 2 },
+            { hira: 'こうてい', kanji: '校庭', minGrade: 3 },
+            { hira: 'こうえん', kanji: '公園', minGrade: 2 },
+            { hira: 'どうぶつえん', kanji: '動物園', minGrade: 3 },
+            { hira: 'ゆうえんち', kanji: '遊園地', minGrade: 3 },
+            { hira: 'おしろ', kanji: 'お城', minGrade: 4 },
+            { hira: 'てんしゅかく', kanji: '天守閣', minGrade: 6 },
+            { hira: 'かぞく', kanji: '家族', minGrade: 3 },
+            { hira: 'おとうさん', kanji: 'お父さん', minGrade: 2 },
+            { hira: 'おかあさん', kanji: 'お母さん', minGrade: 2 },
+            { hira: 'おにいさん', kanji: 'お兄さん', minGrade: 2 },
+            { hira: 'おねえさん', kanji: 'お姉さん', minGrade: 2 },
+            { hira: 'おとうと', kanji: '弟', minGrade: 2 },
+            { hira: 'いもうと', kanji: '妹', minGrade: 2 },
+            { hira: 'なかま', kanji: '仲間', minGrade: 4 },
+            { hira: 'ひとりで', kanji: '一人で', minGrade: 1 },
+            { hira: 'ひとり', kanji: '一人', minGrade: 1 },
+            { hira: 'ふたり', kanji: '二人', minGrade: 1 },
+            { hira: 'いちばん', kanji: '一番', minGrade: 2 },
+            { hira: 'いっしょうけんめい', kanji: '一生懸命', minGrade: 3 },
+            { hira: 'ぜんりょく', kanji: '全力', minGrade: 3 },
+            { hira: 'ちから', kanji: '力', minGrade: 1 },
+            { hira: 'ゆうき', kanji: '勇気', minGrade: 4 },
+            { hira: 'げんき', kanji: '元気', minGrade: 2 },
+            { hira: 'きもち', kanji: '気持ち', minGrade: 3 },
+            { hira: 'きぶん', kanji: '気分', minGrade: 2 },
+            { hira: 'こころ', kanji: '心', minGrade: 2 },
+            { hira: 'えがお', kanji: '笑顔', minGrade: 4 },
+            { hira: 'おおわらい', kanji: '大笑い', minGrade: 4 },
+            { hira: 'わらい', kanji: '笑い', minGrade: 4 },
+            { hira: 'わらって', kanji: '笑って', minGrade: 4 },
+            { hira: '大よろこび', kanji: '大喜び', minGrade: 4 },
+            { hira: 'よろこんで', kanji: '喜んで', minGrade: 4 },
+            { hira: 'よろこび', kanji: '喜び', minGrade: 4 },
+            { hira: 'たのしい', kanji: '楽しい', minGrade: 2 },
+            { hira: 'たのしく', kanji: '楽しく', minGrade: 2 },
+            { hira: 'たのしかった', kanji: '楽しかった', minGrade: 2 },
+            { hira: 'たのしみ', kanji: '楽しみ', minGrade: 2 },
+            { hira: 'たのしそう', kanji: '楽しそう', minGrade: 2 },
+            { hira: 'おもしろい', kanji: '面白い', minGrade: 3 },
+            { hira: 'むずかしい', kanji: '難しい', minGrade: 6 },
+            { hira: 'かんたん', kanji: '簡単', minGrade: 6 },
+            { hira: 'あたらしい', kanji: '新しい', minGrade: 2 },
+            { hira: 'ふるい', kanji: '古い', minGrade: 2 },
+            { hira: 'ながい', kanji: '長い', minGrade: 1 },
+            { hira: 'ながく', kanji: '長く', minGrade: 1 },
+            { hira: 'みじかい', kanji: '短い', minGrade: 3 },
+            { hira: 'たかい', kanji: '高い', minGrade: 2 },
+            { hira: 'たかく', kanji: '高く', minGrade: 2 },
+            { hira: 'ひろい', kanji: '広い', minGrade: 2 },
+            { hira: 'ひろば', kanji: '広場', minGrade: 2 },
+            { hira: 'ひろがり', kanji: '広がり', minGrade: 2 },
+            { hira: 'ひろがって', kanji: '広がって', minGrade: 2 },
+            { hira: 'とおく', kanji: '遠く', minGrade: 2 },
+            { hira: 'とおい', kanji: '遠い', minGrade: 2 },
+            { hira: 'ちかく', kanji: '近く', minGrade: 2 },
+            { hira: 'ちかい', kanji: '近い', minGrade: 2 },
+            { hira: 'はやい', kanji: '早い', minGrade: 1 },
+            { hira: 'はやく', kanji: '早く', minGrade: 1 },
+            { hira: 'つよい', kanji: '強い', minGrade: 2 },
+            { hira: 'つよく', kanji: '強く', minGrade: 2 },
+            { hira: 'よわい', kanji: '弱い', minGrade: 2 },
+            { hira: 'あつい', kanji: '暑い', minGrade: 3 },
+            { hira: 'さむい', kanji: '寒い', minGrade: 3 },
+            { hira: 'あたたかく', kanji: '暖かく', minGrade: 6 },
+            { hira: 'あたたかい', kanji: '暖かい', minGrade: 6 },
+            { hira: 'つめたい', kanji: '冷たい', minGrade: 4 },
+            { hira: 'あまい', kanji: '甘い', minGrade: 1 },
+            { hira: 'たいせつ', kanji: '大切', minGrade: 2 },
+            { hira: 'だいすき', kanji: '大好き', minGrade: 4 },
+            { hira: 'すきな', kanji: '好きな', minGrade: 4 },
+            { hira: 'とくべつ', kanji: '特別', minGrade: 4 },
+            { hira: 'ゆうめい', kanji: '有名', minGrade: 3 },
+            { hira: 'しんせつ', kanji: '親切', minGrade: 2 },
+            { hira: 'あんぜん', kanji: '安全', minGrade: 3 },
+            { hira: 'じゆう', kanji: '自由', minGrade: 3 },
+            { hira: 'へいわ', kanji: '平和', minGrade: 3 },
+            { hira: 'きょうりょく', kanji: '協力', minGrade: 4 },
+            { hira: 'さくせん', kanji: '作戦', minGrade: 4 },
+            { hira: 'こうげき', kanji: '攻撃', minGrade: 6 },
+            { hira: 'しあい', kanji: '試合', minGrade: 4 },
+            { hira: 'しゅつじょう', kanji: '出場', minGrade: 2 },
+            { hira: 'おうえんせき', kanji: '応援席', minGrade: 5 },
+            { hira: 'おうえん', kanji: '応援', minGrade: 5 },
+            { hira: 'ばんざい', kanji: '万歳', minGrade: 2 },
+            { hira: 'せいかい', kanji: '正解', minGrade: 5 },
+            { hira: 'かんせい', kanji: '完成', minGrade: 4 },
+            { hira: 'まんぞく', kanji: '満足', minGrade: 4 },
+            { hira: 'かんどう', kanji: '感動', minGrade: 3 },
+            { hira: 'きんちょう', kanji: '緊張', minGrade: 5 },
+            { hira: 'じしん', kanji: '自信', minGrade: 4 },
+            { hira: 'やくそく', kanji: '約束', minGrade: 4 },
+            { hira: 'おもいで', kanji: '思い出', minGrade: 2 },
+            { hira: 'たからもの', kanji: '宝物', minGrade: 6 },
+            { hira: 'ひみつ', kanji: '秘密', minGrade: 6 },
+            { hira: 'ぼうけん', kanji: '冒険', minGrade: 5 },
+            { hira: 'じっけん', kanji: '実験', minGrade: 4 },
+            { hira: 'かんさつ', kanji: '観察', minGrade: 4 },
+            { hira: 'こうさく', kanji: '工作', minGrade: 2 },
+            { hira: 'さくひん', kanji: '作品', minGrade: 3 },
+            { hira: 'ざいりょう', kanji: '材料', minGrade: 4 },
+            { hira: 'しゅるい', kanji: '種類', minGrade: 4 },
+            { hira: 'じゅんばん', kanji: '順番', minGrade: 4 },
+            { hira: 'じかん', kanji: '時間', minGrade: 2 },
+            { hira: 'まいにち', kanji: '毎日', minGrade: 2 },
+            { hira: 'きょうは', kanji: '今日は', minGrade: 2 },
+            { hira: 'きょうの', kanji: '今日の', minGrade: 2 },
+            { hira: 'きょうも', kanji: '今日も', minGrade: 2 },
+            { hira: 'きのう', kanji: '昨日', minGrade: 4 },
+            { hira: 'あした', kanji: '明日', minGrade: 2 },
+            { hira: 'らいしゅう', kanji: '来週', minGrade: 2 },
+            { hira: 'こんしゅう', kanji: '今週', minGrade: 2 },
+            { hira: 'しゅうまつ', kanji: '週末', minGrade: 4 },
+            { hira: 'にちようび', kanji: '日曜日', minGrade: 2 },
+            { hira: 'げつようび', kanji: '月曜日', minGrade: 2 },
+            { hira: 'かようび', kanji: '火曜日', minGrade: 2 },
+            { hira: 'すいようび', kanji: '水曜日', minGrade: 2 },
+            { hira: 'もくようび', kanji: '木曜日', minGrade: 2 },
+            { hira: 'きんようび', kanji: '金曜日', minGrade: 2 },
+            { hira: 'どようび', kanji: '土曜日', minGrade: 2 },
+            { hira: 'たんじょうび', kanji: '誕生日', minGrade: 6 },
+            { hira: 'いちにち', kanji: '一日', minGrade: 1 },
+            { hira: 'なんども', kanji: '何度も', minGrade: 3 },
+            { hira: 'なんかいも', kanji: '何回も', minGrade: 2 },
+            { hira: 'さいしょは', kanji: '最初は', minGrade: 4 },
+            { hira: 'さいしょ', kanji: '最初', minGrade: 4 },
+            { hira: 'さいごまで', kanji: '最後まで', minGrade: 4 },
+            { hira: 'さいごに', kanji: '最後に', minGrade: 4 },
+            { hira: 'さいこう', kanji: '最高', minGrade: 4 },
+            { hira: 'とちゅう', kanji: '途中', minGrade: 3 },
+            { hira: 'まえに', kanji: '前に', minGrade: 2 },
+            { hira: 'まえで', kanji: '前で', minGrade: 2 },
+            { hira: 'まえを', kanji: '前を', minGrade: 2 },
+            { hira: 'うしろから', kanji: '後ろから', minGrade: 2 },
+            { hira: 'うしろに', kanji: '後ろに', minGrade: 2 },
+            { hira: 'うえに', kanji: '上に', minGrade: 1 },
+            { hira: 'うえを', kanji: '上を', minGrade: 1 },
+            { hira: 'したに', kanji: '下に', minGrade: 1 },
+            { hira: 'なかを', kanji: '中を', minGrade: 1 },
+            { hira: 'なかに', kanji: '中に', minGrade: 1 },
+            { hira: 'なかで', kanji: '中で', minGrade: 1 },
+            { hira: 'そとに', kanji: '外に', minGrade: 2 },
+            { hira: 'みぎ', kanji: '右', minGrade: 1 },
+            { hira: 'ひだり', kanji: '左', minGrade: 1 },
+            { hira: 'となり', kanji: '隣', minGrade: 6 },
+            { hira: 'うみへ', kanji: '海へ', minGrade: 2 },
+            { hira: 'うみが', kanji: '海が', minGrade: 2 },
+            { hira: 'うみの', kanji: '海の', minGrade: 2 },
+            { hira: 'すなはま', kanji: '砂浜', minGrade: 6 },
+            { hira: 'りょこう', kanji: '旅行', minGrade: 3 },
+            { hira: 'りょかん', kanji: '旅館', minGrade: 3 },
+            { hira: 'おんせん', kanji: '温泉', minGrade: 6 },
+            { hira: 'りょうり', kanji: '料理', minGrade: 4 },
+            { hira: 'だいどころ', kanji: '台所', minGrade: 3 },
+            { hira: 'おべんとう', kanji: 'お弁当', minGrade: 5 },
+            { hira: 'おかし', kanji: 'お菓子', minGrade: 4 },
+            { hira: 'くだもの', kanji: '果物', minGrade: 4 },
+            { hira: 'たまねぎ', kanji: '玉ねぎ', minGrade: 1 },
+            { hira: 'たまごやき', kanji: '卵焼き', minGrade: 6 },
+            { hira: 'ほうちょう', kanji: '包丁', minGrade: 4 },
+            { hira: 'おみせ', kanji: 'お店', minGrade: 2 },
+            { hira: 'いえへ', kanji: '家へ', minGrade: 2 },
+            { hira: 'いえに', kanji: '家に', minGrade: 2 },
+            { hira: 'いえで', kanji: '家で', minGrade: 2 },
+            { hira: 'いえの', kanji: '家の', minGrade: 2 },
+            { hira: 'へやの', kanji: '部屋の', minGrade: 3 },
+            { hira: 'へやが', kanji: '部屋が', minGrade: 3 },
+            { hira: 'へやで', kanji: '部屋で', minGrade: 3 },
+            { hira: 'まどから', kanji: '窓から', minGrade: 6 },
+            { hira: 'ゆかに', kanji: '床に', minGrade: 6 },
+            { hira: 'つくえ', kanji: '机', minGrade: 6 },
+            { hira: 'そうじ', kanji: '掃除', minGrade: 6 },
+            { hira: 'おおそうじ', kanji: '大掃除', minGrade: 6 },
+            { hira: 'せいりせいとん', kanji: '整理整頓', minGrade: 3 },
+            { hira: 'かたづけ', kanji: '片づけ', minGrade: 6 },
+            { hira: 'てびょうし', kanji: '手拍子', minGrade: 3 },
+            { hira: 'てを', kanji: '手を', minGrade: 1 },
+            { hira: 'てが', kanji: '手が', minGrade: 1 },
+            { hira: 'りょうて', kanji: '両手', minGrade: 3 },
+            { hira: 'あしを', kanji: '足を', minGrade: 1 },
+            { hira: 'あしが', kanji: '足が', minGrade: 1 },
+            { hira: '目を', kanji: '目を', minGrade: 1 },
+            { hira: 'めを', kanji: '目を', minGrade: 1 },
+            { hira: 'めが', kanji: '目が', minGrade: 1 },
+            { hira: 'みみを', kanji: '耳を', minGrade: 1 },
+            { hira: 'くちを', kanji: '口を', minGrade: 1 },
+            { hira: 'くびは', kanji: '首は', minGrade: 2 },
+            { hira: 'むねが', kanji: '胸が', minGrade: 6 },
+            { hira: 'あせが', kanji: '汗が', minGrade: 1 },
+            { hira: 'かぜを', kanji: '風を', minGrade: 2 },
+            { hira: 'かぜが', kanji: '風が', minGrade: 2 },
+            { hira: 'あめが', kanji: '雨が', minGrade: 1 },
+            { hira: 'かえりみち', kanji: '帰り道', minGrade: 2 },
+            { hira: 'やきゅう', kanji: '野球', minGrade: 3 },
+            { hira: 'どうが', kanji: '動画', minGrade: 3 },
+            { hira: 'がめん', kanji: '画面', minGrade: 3 },
+            { hira: 'しゃしん', kanji: '写真', minGrade: 3 },
+            { hira: 'いのち', kanji: '命', minGrade: 3 },
+            { hira: 'びょうき', kanji: '病気', minGrade: 3 },
+            { hira: 'おいしゃさん', kanji: 'お医者さん', minGrade: 3 },
+            { hira: 'ちりょう', kanji: '治療', minGrade: 4 },
+            { hira: 'いけん', kanji: '意見', minGrade: 3 },
+            { hira: 'ことば', kanji: '言葉', minGrade: 3 },
+            { hira: 'おはなし', kanji: 'お話', minGrade: 2 },
+            { hira: 'はなしあい', kanji: '話し合い', minGrade: 2 },
+            { hira: 'はなしあう', kanji: '話し合う', minGrade: 2 },
+            { hira: 'はなしかけ', kanji: '話しかけ', minGrade: 2 },
+            { hira: 'はなしました', kanji: '話しました', minGrade: 2 },
+            { hira: 'いいました', kanji: '言いました', minGrade: 2 },
+            { hira: 'いって', kanji: '言って', minGrade: 2 },
+            { hira: 'きいて', kanji: '聞いて', minGrade: 2 },
+            { hira: 'きこえ', kanji: '聞こえ', minGrade: 2 },
+            { hira: 'みました', kanji: '見ました', minGrade: 1 },
+            { hira: 'みて', kanji: '見て', minGrade: 1 },
+            { hira: 'みえる', kanji: '見える', minGrade: 1 },
+            { hira: 'みえた', kanji: '見えた', minGrade: 1 },
+            { hira: 'みせました', kanji: '見せました', minGrade: 1 },
+            { hira: 'みせて', kanji: '見せて', minGrade: 1 },
+            { hira: 'みつかった', kanji: '見つかった', minGrade: 1 },
+            { hira: 'かえって', kanji: '帰って', minGrade: 2 },
+            { hira: 'かえりました', kanji: '帰りました', minGrade: 2 },
+            { hira: 'かえろう', kanji: '帰ろう', minGrade: 2 },
+            { hira: 'はしりました', kanji: '走りました', minGrade: 2 },
+            { hira: 'はしった', kanji: '走った', minGrade: 2 },
+            { hira: 'はしり', kanji: '走り', minGrade: 2 },
+            { hira: 'はしる', kanji: '走る', minGrade: 2 },
+            { hira: 'あるく', kanji: '歩く', minGrade: 2 },
+            { hira: 'たちあがり', kanji: '立ち上がり', minGrade: 1 },
+            { hira: 'はいって', kanji: '入って', minGrade: 1 },
+            { hira: 'はいると', kanji: '入ると', minGrade: 1 },
+            { hira: 'はいれて', kanji: '入れて', minGrade: 1 },
+            { hira: 'いれて', kanji: '入れて', minGrade: 1 },
+            { hira: 'いれる', kanji: '入れる', minGrade: 1 },
+            { hira: 'でました', kanji: '出ました', minGrade: 1 },
+            { hira: 'だして', kanji: '出して', minGrade: 1 },
+            { hira: 'だしあって', kanji: '出し合って', minGrade: 2 },
+            { hira: 'たべました', kanji: '食べました', minGrade: 2 },
+            { hira: 'たべたら', kanji: '食べたら', minGrade: 2 },
+            { hira: 'たべたい', kanji: '食べたい', minGrade: 2 },
+            { hira: 'たべて', kanji: '食べて', minGrade: 2 },
+            { hira: 'よみました', kanji: '読みました', minGrade: 2 },
+            { hira: 'よみたい', kanji: '読みたい', minGrade: 2 },
+            { hira: 'つくりました', kanji: '作りました', minGrade: 2 },
+            { hira: 'つくる', kanji: '作る', minGrade: 2 },
+            { hira: 'つくれそう', kanji: '作れそう', minGrade: 2 },
+            { hira: 'つくって', kanji: '作って', minGrade: 2 },
+            { hira: 'つくります', kanji: '作ります', minGrade: 2 },
+            { hira: 'つかって', kanji: '使って', minGrade: 3 },
+            { hira: 'つかえない', kanji: '使えない', minGrade: 3 },
+            { hira: 'つかう', kanji: '使う', minGrade: 3 },
+            { hira: 'あそびました', kanji: '遊びました', minGrade: 3 },
+            { hira: 'あそんで', kanji: '遊んで', minGrade: 3 },
+            { hira: 'あそぶ', kanji: '遊ぶ', minGrade: 3 },
+            { hira: 'あそぼう', kanji: '遊ぼう', minGrade: 3 },
+            { hira: 'あそびに', kanji: '遊びに', minGrade: 3 },
+            { hira: 'およぎ', kanji: '泳ぎ', minGrade: 3 },
+            { hira: 'およげた', kanji: '泳げた', minGrade: 3 },
+            { hira: 'のって', kanji: '乗って', minGrade: 3 },
+            { hira: 'のれる', kanji: '乗れる', minGrade: 3 },
+            { hira: 'のろう', kanji: '乗ろう', minGrade: 3 },
+            { hira: 'のる', kanji: '乗る', minGrade: 3 },
+            { hira: 'おしえて', kanji: '教えて', minGrade: 2 },
+            { hira: 'おそわり', kanji: '教わり', minGrade: 2 },
+            { hira: 'まなび', kanji: '学び', minGrade: 1 },
+            { hira: 'かんがえ', kanji: '考え', minGrade: 2 },
+            { hira: 'おもい', kanji: '思い', minGrade: 2 },
+            { hira: 'おもわず', kanji: '思わず', minGrade: 2 },
+            { hira: 'おどろいて', kanji: '驚いて', minGrade: 2 },
+            { hira: 'おどろき', kanji: '驚き', minGrade: 2 },
+            { hira: 'さけび', kanji: '叫び', minGrade: 2 },
+            { hira: 'こたえよう', kanji: '答えよう', minGrade: 2 },
+            { hira: 'あやまり', kanji: '謝り', minGrade: 5 },
+            { hira: 'たすけられる', kanji: '助けられる', minGrade: 3 },
+            { hira: 'てつだい', kanji: '手伝い', minGrade: 4 },
+            { hira: 'まもって', kanji: '守って', minGrade: 3 },
+            { hira: 'まもる', kanji: '守る', minGrade: 3 },
+            { hira: 'まもっています', kanji: '守っています', minGrade: 3 },
+            { hira: 'あつめて', kanji: '集めて', minGrade: 3 },
+            { hira: 'ならべて', kanji: '並べて', minGrade: 6 },
+            { hira: 'くみあわせて', kanji: '組み合わせて', minGrade: 2 },
+            { hira: 'くみたて', kanji: '組み立て', minGrade: 2 },
+            { hira: 'かざろう', kanji: '飾ろう', minGrade: 1 },
+            { hira: 'かざりを', kanji: '飾りを', minGrade: 1 },
+            { hira: 'ひろって', kanji: '拾って', minGrade: 3 },
+            { hira: 'とって', kanji: '取って', minGrade: 3 },
+            { hira: 'とると', kanji: '取ると', minGrade: 3 },
+            { hira: 'とり', kanji: '取り', minGrade: 3 },
+            { hira: 'うけとった', kanji: '受け取った', minGrade: 3 },
+            { hira: 'かりた', kanji: '借りた', minGrade: 4 },
+            { hira: 'かして', kanji: '貸して', minGrade: 5 },
+            { hira: 'えらび', kanji: '選び', minGrade: 4 },
+            { hira: 'きめて', kanji: '決めて', minGrade: 3 },
+            { hira: 'きめました', kanji: '決めました', minGrade: 3 },
+            { hira: 'ちょうせん', kanji: '挑戦', minGrade: 4 },
+            { hira: 'かちたい', kanji: '勝ちたい', minGrade: 3 },
+            { hira: 'かとう', kanji: '勝とう', minGrade: 3 },
+            { hira: 'たおす', kanji: '倒す', minGrade: 1 },
+            { hira: 'にげて', kanji: '逃げて', minGrade: 1 },
+            { hira: 'さいて', kanji: '咲いて', minGrade: 1 },
+            { hira: 'ふいて', kanji: '吹いて', minGrade: 1 },
+            { hira: 'ひかって', kanji: '光って', minGrade: 2 },
+            { hira: 'かがやかせて', kanji: '輝かせて', minGrade: 1 },
+            { hira: 'とんで', kanji: '飛んで', minGrade: 4 },
+            { hira: 'まわりました', kanji: '回りました', minGrade: 2 },
+            { hira: 'ふり', kanji: '振り', minGrade: 1 },
+            { hira: 'きり', kanji: '切り', minGrade: 2 },
+            { hira: 'きりました', kanji: '切りました', minGrade: 2 },
+            { hira: 'きって', kanji: '切って', minGrade: 2 },
+            { hira: 'はずした', kanji: '外した', minGrade: 2 },
+            { hira: 'はずれて', kanji: '外れて', minGrade: 2 },
+            { hira: 'わすれられない', kanji: '忘れられない', minGrade: 6 },
+            { hira: 'わすれて', kanji: '忘れて', minGrade: 6 },
+            { hira: 'こまって', kanji: '困って', minGrade: 6 },
+            { hira: 'ころびそう', kanji: '転びそう', minGrade: 3 },
+            { hira: 'おこって', kanji: '怒って', minGrade: 1 },
+            { hira: 'わるかった', kanji: '悪かった', minGrade: 3 },
+            { hira: 'なかよく', kanji: '仲良く', minGrade: 4 },
+            { hira: 'なかなおり', kanji: '仲直り', minGrade: 4 },
+            { hira: '人', kanji: '人', minGrade: 1 },
+            { hira: 'ひと', kanji: '人', minGrade: 1 },
+            { hira: '本', kanji: '本', minGrade: 1 },
+            { hira: '力', kanji: '力', minGrade: 1 },
+            { hira: '一い', kanji: '一位', minGrade: 4 },
+            { hira: '目', kanji: '目', minGrade: 1 },
+            { hira: '手', kanji: '手', minGrade: 1 },
+            { hira: '長', kanji: '長', minGrade: 2 }
+        ];
+
+        function openGradeModal() {
+            if (typeof playSound === 'function') playSound('select');
+            const modal = document.getElementById('modal-grade');
+            const grid = document.getElementById('grade-options-grid');
+            if (!modal || !grid) return;
+
+            grid.innerHTML = '';
+            GRADE_OPTIONS.forEach((opt) => {
+                const btn = document.createElement('button');
+                const isSelected = selectedKanjiGrade === opt.value;
+                btn.className = isSelected
+                    ? 'py-3 px-4 rounded-2xl font-extrabold text-base border-2 border-sky-600 bg-sky-500 text-white shadow-md transform scale-[1.02] transition'
+                    : 'py-3 px-4 rounded-2xl font-extrabold text-base border-2 border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-sky-300 text-slate-700 transition active:scale-95';
+                btn.textContent = isSelected ? `✔ ${opt.label}` : opt.label;
+                btn.onclick = () => {
+                    selectedKanjiGrade = opt.value;
+                    saveKanjiGradeSetting();
+                    closeGradeModal();
+                };
+                grid.appendChild(btn);
+            });
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeGradeModal() {
+            if (typeof playSound === 'function') playSound('select');
+            const modal = document.getElementById('modal-grade');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function getAllowedKanjiSet(maxGrade) {
+            const set = new Set();
+            for (let g = 1; g <= maxGrade; g++) {
+                const chars = ELEMENTARY_KANJI_BY_GRADE[g] || '';
+                for (const ch of Array.from(chars)) {
+                    set.add(ch);
+                }
+            }
+            return set;
+        }
+
+        function convertTextForGrade(text, maxGrade) {
+            if (typeof text !== 'string') return '';
+            const sortedRules = [...VOCAB_KANJI_RULES].sort((a, b) => b.hira.length - a.hira.length);
+            const allowedSet = getAllowedKanjiSet(maxGrade);
+
+            // 一旦、すべての対象語彙をひらがなへ正規化してから、選択学年までの漢字のみを適用する
+            let hiraBase = text;
+            const toHiraRules = [...VOCAB_KANJI_RULES]
+                .filter(r => r.kanji !== r.hira)
+                .sort((a, b) => b.kanji.length - a.kanji.length);
+            for (const rule of toHiraRules) {
+                hiraBase = hiraBase.split(rule.kanji).join(rule.hira);
+            }
+
+            if (maxGrade === 0) {
+                return hiraBase;
+            }
+
+            // プレースホルダ置換により、すでに漢字化した箇所への重複・部分誤変換を完全に防止する
+            const placeholders = [];
+            let working = hiraBase;
+
+            for (const rule of sortedRules) {
+                if (rule.minGrade > maxGrade) continue;
+                const kanjiChars = Array.from(rule.kanji).filter(ch => /[\u4E00-\u9FFF]/.test(ch));
+                if (!kanjiChars.every(ch => allowedSet.has(ch))) continue;
+
+                if (working.includes(rule.hira)) {
+                    const token = `\uE000${placeholders.length}\uE001`;
+                    placeholders.push(rule.kanji);
+                    working = working.split(rule.hira).join(token);
+                }
+            }
+
+            for (let i = 0; i < placeholders.length; i++) {
+                const token = `\uE000${i}\uE001`;
+                working = working.split(token).join(placeholders[i]);
+            }
+
+            return working;
+        }
+
+        function convertEssayParagraphsForGrade(paragraphs, maxGrade) {
+            if (!Array.isArray(paragraphs)) return [];
+            return paragraphs.map(p => convertTextForGrade(p, maxGrade));
+        }
+
+        // ==========================================
+        // 1. キャラクター＆マスタデータ定義
+        // ==========================================
+        const JOBS = [
+            { id: 0, name: 'ゆうしゃ', sheet: 'male', col: 0, emoji: '⚔️', color: 'from-blue-400 to-indigo-500' },
+            { id: 1, name: 'せんし', sheet: 'male', col: 1, emoji: '🪓', color: 'from-red-400 to-orange-500' },
+            { id: 2, name: 'おうじ', sheet: 'male', col: 2, emoji: '👑', color: 'from-amber-400 to-yellow-500' },
+            { id: 3, name: 'プリンセス', sheet: 'female', col: 0, emoji: '👸', color: 'from-pink-400 to-rose-500' },
+            { id: 4, name: 'まほうつかい', sheet: 'female', col: 1, emoji: '🪄', color: 'from-purple-400 to-violet-500' },
+            { id: 5, name: 'だいく', sheet: 'male', col: 3, emoji: '🔨', color: 'from-amber-600 to-orange-700' },
+            { id: 6, name: 'アイドル(おとこ)', sheet: 'male', col: 4, emoji: '🎤', color: 'from-cyan-400 to-blue-500' },
+            { id: 7, name: 'アイドル(おんな)', sheet: 'female', col: 2, emoji: '🎀', color: 'from-fuchsia-400 to-pink-500' },
+            { id: 8, name: 'TikToker', sheet: 'female', col: 3, emoji: '📱', color: 'from-emerald-400 to-teal-500' },
+            { id: 9, name: 'パティシエ', sheet: 'female', col: 4, emoji: '🍰', color: 'from-rose-300 to-pink-400' }
+        ];
+
+        const STAGE_NAMES = [
+            '1. あかちゃん', '2. よちよち', '3. ようじ', '4. しょうがくせい', '5. みならい',
+            '6. しゅぎょうちゅう', '7. わかもの', '8. いちにんまえ', '9. せいえい', '10. ちょうてん'
+        ];
+
+        const ESSAY_THEMES = [
+            'かぞくと りょこうに いった はなし',
+            'ともだちと あそんだ はなし',
+            'うんどうかい',
+            'じゅぎょう',
+            'えんそく',
+            'ネットゲーム',
+            'コレクション',
+            '家族で観光地やお店に行った話',
+            '読んだ本の感想',
+            '友達とのエピソード',
+            '参観日にドキドキした話',
+            '友達とけんかした話',
+            'プールに行った話',
+            '部屋の掃除をした話',
+            '料理をした話',
+            'カラオケに行った話',
+            'ショード動画を見た話',
+            '自転車を練習した話',
+            '野球をした話',
+            '好きなユーチューバーの話',
+            '好きなおもちゃの話',
+            'ピアノの練習をした話'
+        ];
+
+        const THEME_HISTORY_KEY = 'sakubun_master_theme_state_v1';
+        let themeDeck = [];
+        let lastPickedTheme = null;
+        let lastEssayIndexByTheme = {};
+
+        function loadThemeHistory() {
+            try {
+                const raw = localStorage.getItem(THEME_HISTORY_KEY);
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    if (Array.isArray(parsed.themeDeck)) {
+                        themeDeck = parsed.themeDeck.filter(t => ESSAY_THEMES.includes(t));
+                    }
+                    if (typeof parsed.lastPickedTheme === 'string' && ESSAY_THEMES.includes(parsed.lastPickedTheme)) {
+                        lastPickedTheme = parsed.lastPickedTheme;
+                    }
+                    if (parsed.lastEssayIndexByTheme && typeof parsed.lastEssayIndexByTheme === 'object') {
+                        lastEssayIndexByTheme = parsed.lastEssayIndexByTheme;
+                    }
+                }
+            } catch (e) {
+                // 読み込みエラー時は初期状態を使用
+            }
+        }
+
+        function saveThemeHistory() {
+            try {
+                localStorage.setItem(THEME_HISTORY_KEY, JSON.stringify({
+                    themeDeck,
+                    lastPickedTheme,
+                    lastEssayIndexByTheme
+                }));
+            } catch (e) {
+                // 保存エラー無視
+            }
+        }
+
+        loadThemeHistory();
+
+        function pickNextTheme() {
+            themeDeck = [...new Set(themeDeck)].filter(t => ESSAY_THEMES.includes(t));
+
+            if (themeDeck.length === 0) {
+                themeDeck = [...ESSAY_THEMES];
+                for (let i = themeDeck.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [themeDeck[i], themeDeck[j]] = [themeDeck[j], themeDeck[i]];
+                }
+                if (lastPickedTheme && themeDeck.length > 1 && themeDeck[themeDeck.length - 1] === lastPickedTheme) {
+                    const swapIdx = Math.floor(Math.random() * (themeDeck.length - 1));
+                    [themeDeck[themeDeck.length - 1], themeDeck[swapIdx]] = [themeDeck[swapIdx], themeDeck[themeDeck.length - 1]];
+                }
+            } else if (lastPickedTheme && themeDeck[themeDeck.length - 1] === lastPickedTheme && themeDeck.length > 1) {
+                const swapIdx = Math.floor(Math.random() * (themeDeck.length - 1));
+                [themeDeck[themeDeck.length - 1], themeDeck[swapIdx]] = [themeDeck[swapIdx], themeDeck[themeDeck.length - 1]];
+            }
+
+            const nextTheme = themeDeck.pop();
+            lastPickedTheme = nextTheme;
+            saveThemeHistory();
+            return nextTheme;
+        }
+
+        function pickFallbackEssay(theme) {
+            const pool = FALLBACK_ESSAYS[theme] || FALLBACK_ESSAYS['ともだちと あそんだ はなし'];
+            if (pool.length <= 1) return pool[0];
+            const prevIdx = lastEssayIndexByTheme[theme];
+            let chosenIdx;
+            if (typeof prevIdx === 'number') {
+                const otherIndices = pool.map((_, idx) => idx).filter(idx => idx !== prevIdx);
+                chosenIdx = otherIndices[Math.floor(Math.random() * otherIndices.length)];
+            } else {
+                chosenIdx = Math.floor(Math.random() * pool.length);
+            }
+            lastEssayIndexByTheme[theme] = chosenIdx;
+            saveThemeHistory();
+            return pool[chosenIdx];
+        }
+
+        const STAGE_CONFIGS = [
+            { rows: 9,  cols: 9,  errors: 4 },  // Stage 1
+            { rows: 9,  cols: 10, errors: 4 },  // Stage 2
+            { rows: 10, cols: 10, errors: 5 },  // Stage 3
+            { rows: 10, cols: 11, errors: 5 },  // Stage 4
+            { rows: 11, cols: 11, errors: 6 },  // Stage 5
+            { rows: 11, cols: 12, errors: 6 },  // Stage 6
+            { rows: 12, cols: 12, errors: 7 },  // Stage 7
+            { rows: 12, cols: 13, errors: 7 },  // Stage 8
+            { rows: 13, cols: 14, errors: 8 },  // Stage 9
+            { rows: 14, cols: 14, errors: 8 }   // Stage 10
+        ];
+
+        // ==========================================
+        // 2. スプライトシート画像読み込み＆切り抜き描画
+        // ==========================================
+        // アップロードされた2枚の画像ファイル（man.png / woman.png）を同じディレクトリから自動読み込み
+        const SPRITE_CANDIDATES = {
+            male: ['./man.png', 'man.png', './男性.png', '男性.png'],
+            female: ['./woman.png', 'woman.png', './女性.png', '女性.png']
+        };
+        let spriteImages = {
+            male: new Image(),
+            female: new Image()
+        };
+        let isSpriteLoaded = {
+            male: false,
+            female: false
+        };
+
+        function tryLoadSpriteSheet(sheetKey, index = 0) {
+            const list = SPRITE_CANDIDATES[sheetKey];
+            if (index >= list.length) {
+                return;
+            }
+            const img = new Image();
+            img.onload = () => {
+                spriteImages[sheetKey] = img;
+                isSpriteLoaded[sheetKey] = true;
+                if (isSpriteLoaded.male && isSpriteLoaded.female) {
+                    const wrapper = document.getElementById('manual-sprite-wrapper');
+                    if (wrapper) wrapper.classList.add('hidden');
+                }
+                refreshAllVisibleCanvases();
+            };
+            img.onerror = () => {
+                tryLoadSpriteSheet(sheetKey, index + 1);
+            };
+            img.src = list[index];
+        }
+
+        // 起動時に自動で同じディレクトリから2枚の画像を読み込み開始
+        tryLoadSpriteSheet('male', 0);
+        tryLoadSpriteSheet('female', 0);
+
+        // 手動で画像ファイルが選択された場合の処理（ファイル名から男性/女性を判別、複数選択対応）
+        const manualInput = document.getElementById('manual-sprite-input');
+        manualInput.addEventListener('change', (e) => {
+            const files = Array.from(e.target.files);
+            if (!files.length) return;
+            files.forEach((file) => {
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const lowerName = file.name.toLowerCase();
+                        const targetKey = (lowerName.includes('woman') || file.name.includes('女性'))
+                            ? 'female'
+                            : ((lowerName.includes('man') || file.name.includes('男性')) ? 'male' : (!isSpriteLoaded.male ? 'male' : 'female'));
+                        spriteImages[targetKey] = img;
+                        isSpriteLoaded[targetKey] = true;
+                        if (isSpriteLoaded.male && isSpriteLoaded.female) {
+                            const wrapper = document.getElementById('manual-sprite-wrapper');
+                            if (wrapper) wrapper.classList.add('hidden');
+                        }
+                        refreshAllVisibleCanvases();
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        });
+
+        /**
+         * 指定した職業(jobId: 0..9)と段階(stageIndex: 0..9)のイラストをCanvasに描画する
+         * closeUp=true の場合はイラストの中心付近をクローズアップ表示する
+         */
+        function drawCharacterSprite(canvas, jobId, stageIndex, closeUp = false) {
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const cw = canvas.width;
+            const ch = canvas.height;
+            ctx.clearRect(0, 0, cw, ch);
+
+            const job = JOBS[jobId] || JOBS[0];
+            const sheetKey = job.sheet;
+            const img = spriteImages[sheetKey];
+
+            if (isSpriteLoaded[sheetKey] && img && img.naturalWidth > 0) {
+                const natW = img.naturalWidth;
+                const natH = img.naturalHeight;
+
+                // ヘッダー領域と左端の段階ラベル領域を除いた5列×10行のグリッド領域を計算
+                const leftMargin = natW * 0.092;
+                const topMargin = sheetKey === 'female' ? natH * 0.148 : natH * 0.132;
+                const rightMargin = natW * 0.018;
+                const bottomMargin = sheetKey === 'female' ? natH * 0.012 : natH * 0.018;
+
+                const gridW = natW - leftMargin - rightMargin;
+                const gridH = natH - topMargin - bottomMargin;
+
+                const cellW = gridW / 5;
+                const cellH = gridH / 10;
+
+                // 枠線が一切映り込まないよう内側への余白を設定しつつ、参照X座標をイラスト横幅の約7分の1左に寄せて中央に収める
+                const padX = closeUp ? cellW * 0.19 : cellW * 0.17;
+                const shiftLeftX = cellW / 7;
+                const padTop = closeUp ? (sheetKey === 'female' ? cellH * 0.22 : cellH * 0.17) : (sheetKey === 'female' ? cellH * 0.21 : cellH * 0.15);
+                const padBottom = closeUp ? (sheetKey === 'female' ? cellH * 0.13 : cellH * 0.16) : (sheetKey === 'female' ? cellH * 0.12 : cellH * 0.15);
+
+                const baseSy = topMargin + stageIndex * cellH + padTop;
+                const baseSh = cellH - padTop - padBottom;
+                const extraH = baseSh * (1 / 3);
+
+                const sx = Math.max(0, leftMargin + job.col * cellW + padX - shiftLeftX);
+                const sy = Math.max(0, baseSy - extraH / 2);
+                const sw = cellW - padX * 2;
+                const sh = Math.min(natH - sy, baseSh + extraH);
+
+                // アスペクト比を保ってCanvasのど真ん中に描画
+                const scale = Math.min(cw / sw, ch / sh);
+                const dw = sw * scale;
+                const dh = sh * scale;
+                const dx = Math.round((cw - dw) / 2);
+                const dy = Math.round((ch - dh) / 2);
+
+                ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+            } else {
+                // 画像未読み込み時のフォールバックイラスト（可愛いバッジ＋絵文字）
+                const grad = ctx.createRadialGradient(cw / 2, ch / 2, cw * 0.1, cw / 2, ch / 2, cw * 0.48);
+                grad.addColorStop(0, '#fef3c7');
+                grad.addColorStop(1, '#fde68a');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(cw / 2, ch / 2, cw * 0.44, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.font = `${Math.floor(cw * 0.46)}px sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(job.emoji, cw / 2, ch * 0.48);
+
+                ctx.fillStyle = '#92400e';
+                ctx.font = `bold ${Math.floor(cw * 0.14)}px sans-serif`;
+                ctx.fillText(`Lv.${stageIndex + 1}`, cw / 2, ch * 0.84);
+            }
+        }
+
+        function refreshAllVisibleCanvases() {
+            if (!document.getElementById('screen-select').classList.contains('hidden')) {
+                renderJobSelectionGrid();
+            }
+            if (!document.getElementById('screen-game').classList.contains('hidden') && gameState.currentJob !== null) {
+                drawCharacterSprite(document.getElementById('header-char-canvas'), gameState.currentJob, gameState.currentStage, true);
+            }
+        }
+
+        // ==========================================
+        // 3. セーブ・ロード機能 (localStorage)
+        // ==========================================
+        const STORAGE_KEY = 'sakubun_master_save_v1';
+        let gameState = {
+            currentJob: null,
+            currentStage: 0,
+            clearedJobs: [],
+            jobClearCounts: {}
+        };
+
+        function loadSaveData() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        gameState.currentJob = typeof parsed.currentJob === 'number' ? parsed.currentJob : null;
+                        gameState.currentStage = typeof parsed.currentStage === 'number' ? parsed.currentStage : 0;
+                        gameState.clearedJobs = Array.isArray(parsed.clearedJobs) ? parsed.clearedJobs : [];
+                        gameState.jobClearCounts = (parsed.jobClearCounts && typeof parsed.jobClearCounts === 'object') ? parsed.jobClearCounts : {};
+                        // 旧セーブデータ互換：clearedJobsにあるがカウント未記録のものは1回とする
+                        gameState.clearedJobs.forEach(jId => {
+                            if (!gameState.jobClearCounts[jId]) {
+                                gameState.jobClearCounts[jId] = 1;
+                            }
+                        });
+                    }
+                }
+            } catch (e) {
+                // localStorageエラー時は初期状態を使用
+            }
+            updateTitleScreenUI();
+        }
+
+        function saveProgress() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(gameState));
+            } catch (e) {
+                // 保存エラー無視
+            }
+            updateTitleScreenUI();
+        }
+
+        function updateTitleScreenUI() {
+            const btnContinue = document.getElementById('btn-continue');
+            const continueInfo = document.getElementById('continue-info');
+            const hofBadge = document.getElementById('hof-count-badge');
+
+            hofBadge.textContent = `${gameState.clearedJobs.length}/10`;
+
+            if (gameState.currentJob !== null && gameState.currentStage >= 0 && gameState.currentStage < 10) {
+                const job = JOBS[gameState.currentJob];
+                btnContinue.classList.remove('hidden');
+                continueInfo.textContent = `${job.name}（ステージ ${gameState.currentStage + 1}）`;
+            } else {
+                btnContinue.classList.add('hidden');
+            }
+        }
+
+        // ==========================================
+        // 4. サウンド・効果音＆レトロオルゴールBGM (Tone.js)
+        // ==========================================
+        let audioInitialized = false;
+        let bgmInterval = null;
+        let bgmStep = 0;
+
+        async function initAudio() {
+            if (audioInitialized) return;
+            try {
+                await Tone.start();
+                audioInitialized = true;
+            } catch (e) {
+                // ユーザー操作前の制限回避
+            }
+        }
+
+        function playSound(type) {
+            if (!audioInitialized) return;
+            try {
+                if (Tone.context && Tone.context.state === 'suspended') {
+                    Tone.context.resume();
+                }
+                const now = Tone.now();
+                if (type === 'select') {
+                    const synth = new Tone.Synth({
+                        oscillator: { type: 'sine' },
+                        envelope: { attack: 0.005, decay: 0.08, sustain: 0, release: 0.05 }
+                    }).toDestination();
+                    synth.volume.value = -10;
+                    synth.triggerAttackRelease('C6', '32n', now);
+                    setTimeout(() => { try { synth.dispose(); } catch (e) {} }, 400);
+                } else if (type === 'correct') {
+                    // ピンポン♪
+                    const synth = new Tone.Synth({
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.01, decay: 0.25, sustain: 0.1, release: 0.3 }
+                    }).toDestination();
+                    synth.volume.value = -4;
+                    synth.triggerAttackRelease('A5', '16n', now);
+                    synth.triggerAttackRelease('F#5', '8n', now + 0.14);
+                    setTimeout(() => { try { synth.dispose(); } catch (e) {} }, 1000);
+                } else if (type === 'wrong') {
+                    // ブッブー
+                    const synth = new Tone.Synth({ oscillator: { type: 'sawtooth' } }).toDestination();
+                    synth.volume.value = -10;
+                    synth.triggerAttackRelease('G2', '16n', now);
+                    synth.triggerAttackRelease('F#2', '8n', now + 0.12);
+                    setTimeout(() => { try { synth.dispose(); } catch (e) {} }, 800);
+                } else if (type === 'smoke') {
+                    // 煙が上がる「シュワ〜・ポン！」音
+                    const noise = new Tone.NoiseSynth({
+                        noise: { type: 'white' },
+                        envelope: { attack: 0.1, decay: 0.6, sustain: 0, release: 0.2 }
+                    }).toDestination();
+                    noise.volume.value = -12;
+                    noise.triggerAttackRelease('4n', now);
+                    setTimeout(() => { try { noise.dispose(); } catch (e) {} }, 1200);
+                } else if (type === 'evolve') {
+                    // レベルアップファンファーレ！
+                    const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                    synth.volume.value = -6;
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5'], '16n', now);
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5'], '16n', now + 0.12);
+                    synth.triggerAttackRelease(['C5', 'E5', 'G5'], '16n', now + 0.24);
+                    synth.triggerAttackRelease(['D5', 'F#5', 'A5'], '8n', now + 0.38);
+                    synth.triggerAttackRelease(['E5', 'G#5', 'B5'], '8n', now + 0.55);
+                    synth.triggerAttackRelease(['F5', 'A5', 'C6', 'F6'], '2n', now + 0.72);
+                    setTimeout(() => { try { synth.dispose(); } catch (e) {} }, 2500);
+                } else if (type === 'ending') {
+                    // 豪華エンディングファンファーレ
+                    const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                    synth.volume.value = -5;
+                    const notes = [
+                        { n: ['G4', 'C5', 'E5'], t: 0, d: '8n' },
+                        { n: ['G4', 'C5', 'E5'], t: 0.15, d: '8n' },
+                        { n: ['G4', 'C5', 'E5'], t: 0.3, d: '8n' },
+                        { n: ['A4', 'D5', 'F5'], t: 0.45, d: '4n' },
+                        { n: ['B4', 'E5', 'G5'], t: 0.75, d: '4n' },
+                        { n: ['C5', 'E5', 'G5', 'C6'], t: 1.05, d: '1n' }
+                    ];
+                    notes.forEach(item => synth.triggerAttackRelease(item.n, item.d, now + item.t));
+                    setTimeout(() => { try { synth.dispose(); } catch (e) {} }, 3500);
+                }
+            } catch (e) {
+                // 音声再生エラー防止
+            }
+        }
+
+        // 懐かしさを感じるオルゴール調メロディ（殿堂入り鑑賞用）
+        function startMusicBoxBGM() {
+            stopMusicBoxBGM();
+            if (!audioInitialized) return;
+            const synth = new Tone.Synth({
+                oscillator: { type: 'sine' },
+                envelope: { attack: 0.005, decay: 0.5, sustain: 0.05, release: 0.8 }
+            }).toDestination();
+            synth.volume.value = -8;
+
+            // 優しく切ない懐かしい日本の童謡・オルゴール風メロディ（3/4拍子〜ゆったりテンポ）
+            const melody = [
+                'E5', 'G5', 'A5', 'G5', 'E5', 'D5', 'C5', null,
+                'D5', 'E5', 'G5', 'A5', 'G5', null, null, null,
+                'A5', 'C6', 'B5', 'A5', 'G5', 'E5', 'D5', 'E5',
+                'G5', 'E5', 'D5', 'C5', 'C5', null, null, null
+            ];
+            bgmStep = 0;
+            bgmInterval = setInterval(() => {
+                const note = melody[bgmStep % melody.length];
+                if (note) {
+                    try {
+                        synth.triggerAttackRelease(note, '8n');
+                    } catch (e) {}
+                }
+                bgmStep++;
+            }, 340);
+        }
+
+        function stopMusicBoxBGM() {
+            if (bgmInterval) {
+                clearInterval(bgmInterval);
+                bgmInterval = null;
+            }
+        }
+
+        // ==========================================
+        // 5. 画面遷移・職業選択・殿堂入りUI
+        // ==========================================
+        let isHofMode = false;
+
+        function showScreen(screenId) {
+            ['screen-title', 'screen-select', 'screen-game', 'screen-ending'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById(screenId).classList.remove('hidden');
+        }
+
+        async function goToSelectScreen() {
+            await initAudio();
+            playSound('select');
+            isHofMode = false;
+            document.getElementById('hof-banner').classList.add('hidden');
+            document.getElementById('select-screen-title').textContent = 'なにになりたいですか？';
+            document.getElementById('select-screen-subtitle').textContent = '10この しょくぎょうの中から 1つ えらんでね！';
+            renderJobSelectionGrid();
+            showScreen('screen-select');
+        }
+
+        async function goToHallOfFameMenu() {
+            await initAudio();
+            playSound('select');
+            isHofMode = true;
+            document.getElementById('hof-banner').classList.remove('hidden');
+            document.getElementById('select-screen-title').textContent = '🏆 でんどういり コレクション 🏆';
+            document.getElementById('select-screen-subtitle').textContent = 'クリアした しょくぎょうを タップすると、1〜10の せいちょうアニメが みられるよ！';
+            renderJobSelectionGrid();
+            showScreen('screen-select');
+        }
+
+        async function continueGame() {
+            await initAudio();
+            playSound('select');
+            if (gameState.currentJob !== null) {
+                startStage(gameState.currentJob, gameState.currentStage);
+            }
+        }
+
+        function returnToTitleFromGame() {
+            playSound('select');
+            updateTitleScreenUI();
+            showScreen('screen-title');
+        }
+
+        function renderJobSelectionGrid() {
+            const grid = document.getElementById('job-grid');
+            grid.innerHTML = '';
+
+            JOBS.forEach((job) => {
+                const clearCount = gameState.jobClearCounts[job.id] || (gameState.clearedJobs.includes(job.id) ? 1 : 0);
+                const isCleared = clearCount > 0;
+                const card = document.createElement('button');
+
+                let borderStyleClass = '';
+                if (isCleared) {
+                    if (clearCount === 1) {
+                        // 1回：赤枠（太枠）
+                        borderStyleClass = 'border-[5px] border-red-500 ring-2 ring-red-200 hover:shadow-xl';
+                    } else if (clearCount === 2) {
+                        // 2回：青枠（太枠）
+                        borderStyleClass = 'border-[5px] border-blue-500 ring-2 ring-blue-200 hover:shadow-xl';
+                    } else if (clearCount === 3) {
+                        // 3回：銀枠（太枠）
+                        borderStyleClass = 'border-[5px] border-slate-400 ring-2 ring-slate-300 shadow-slate-300 hover:shadow-xl';
+                    } else if (clearCount === 4) {
+                        // 4回：金枠（太枠）
+                        borderStyleClass = 'border-[5px] border-amber-400 ring-2 ring-yellow-300 shadow-amber-200 hover:shadow-xl';
+                    } else {
+                        // 5回以上：レインボー枠（太枠）
+                        borderStyleClass = 'job-card-rainbow hover:shadow-xl';
+                    }
+                } else {
+                    borderStyleClass = isHofMode
+                        ? 'border-2 border-slate-200 opacity-50 cursor-not-allowed'
+                        : 'border-2 border-amber-300 hover:border-amber-500 hover:shadow-xl';
+                }
+
+                card.className = `relative rounded-2xl p-3 shadow-md transition transform active:scale-95 flex flex-col items-center justify-between bg-white ${borderStyleClass}`;
+
+                if (isCleared) {
+                    const crown = document.createElement('div');
+                    let badgeBg = 'bg-red-500';
+                    if (clearCount === 2) badgeBg = 'bg-blue-600';
+                    else if (clearCount === 3) badgeBg = 'bg-slate-500';
+                    else if (clearCount === 4) badgeBg = 'bg-amber-500';
+                    else if (clearCount >= 5) badgeBg = 'bg-gradient-to-r from-rose-500 via-amber-500 to-indigo-600';
+                    crown.className = `absolute -top-2.5 -right-2.5 ${badgeBg} text-white text-xs font-extrabold px-2 py-0.5 rounded-full shadow`;
+                    crown.textContent = clearCount >= 2 ? `👑 ${clearCount}かい` : '👑 クリア';
+                    card.appendChild(crown);
+                }
+
+                const canvasWrap = document.createElement('div');
+                canvasWrap.className = `w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-b ${job.color} p-1 flex items-center justify-center mb-2 shadow-inner`;
+                const canvas = document.createElement('canvas');
+                canvas.width = 120;
+                canvas.height = 120;
+                canvas.className = 'w-full h-full bg-white/90 rounded-xl object-contain';
+                canvasWrap.appendChild(canvas);
+                card.appendChild(canvasWrap);
+
+                // 殿堂入りモードやクリア済みは最終形態(9)、未クリア選択時は成長イメージ(4)を表示
+                const previewStage = isCleared ? 9 : 4;
+                drawCharacterSprite(canvas, job.id, previewStage, false);
+
+                const label = document.createElement('div');
+                label.className = 'font-extrabold text-sm sm:text-base text-slate-800';
+                label.textContent = job.name;
+                card.appendChild(label);
+
+                card.onclick = () => {
+                    playSound('select');
+                    if (isHofMode) {
+                        if (isCleared) {
+                            openHofAnimationModal(job.id);
+                        } else {
+                            playSound('wrong');
+                        }
+                    } else {
+                        gameState.currentJob = job.id;
+                        gameState.currentStage = 0;
+                        saveProgress();
+                        startStage(job.id, 0);
+                    }
+                };
+
+                grid.appendChild(card);
+            });
+        }
+
+        // ==========================================
+        // 6. Gemini APIによる小学生作文生成＋フォールバック問題集
+        // ==========================================
+        const GEMINI_API_KEY = ""; // 実行環境のAPIキーを利用（未設定時は高品質フォールバック問題を使用）
+
+        // 日本語の文を小学生が書いた自然なひらがな多めの作文テキストへ変換・正規化する
+        function isDialogueFollowUpText(text) {
+            if (!text || text.startsWith('「')) return false;
+            return /^と[、。]/.test(text) || /^と.*(?:いいました|きいてみました|さけびました|こたえました|つぶやきました|わらいました|いってくれました|ていあんしました|はなしました|のぞきこみました|みせました|ほめてくれました|さそってくれました|あやまりました|こえを|かけあいました|たべてくれました|言いました|聞いてみました|叫びました|答えました|つぶやきました|笑いました|言ってくれました|提案しました|話しました|覗き込みました|見せました|ほめてくれました|誘ってくれました|謝りました|声を|かけ合いました|食べてくれました)/.test(text);
+        }
+
+        function estimateRequiredColsForParagraphs(paragraphs, rows) {
+            let col = 0;
+            let row = 0;
+            for (let sIdx = 0; sIdx < paragraphs.length; sIdx++) {
+                const p = paragraphs[sIdx];
+                const isDialogue = p.startsWith('「');
+                const prevText = sIdx > 0 ? paragraphs[sIdx - 1] : '';
+                const isDialogueFollowUp = sIdx > 0 && prevText.endsWith('」') && p.startsWith('と、');
+                const needIndent = !isDialogue && !isDialogueFollowUp;
+                if (sIdx > 0 && row > 0) {
+                    row = 0;
+                    col++;
+                }
+                if (needIndent) {
+                    row++;
+                    if (row >= rows) {
+                        row = 0;
+                        col++;
+                    }
+                }
+                const chars = Array.from(p);
+                let placed = 0;
+                for (let cIdx = 0; cIdx < chars.length; cIdx++) {
+                    const ch = chars[cIdx];
+                    const nextCh = cIdx + 1 < chars.length ? chars[cIdx + 1] : '';
+                    const isComb = ch === '。' && nextCh === '」';
+                    const isPunctOrClose = ch === '、' || ch === '。' || ch === '」';
+                    if (row === 0 && col > 0 && isPunctOrClose) {
+                        if (isComb) cIdx++;
+                        continue;
+                    }
+                    if (isDialogue && placed > 0 && row === 0) {
+                        row++;
+                        if (row >= rows) {
+                            row = 0;
+                            col++;
+                        }
+                    }
+                    row++;
+                    placed++;
+                    if (row >= rows) {
+                        row = 0;
+                        col++;
+                    }
+                    if (isComb) cIdx++;
+                }
+            }
+            return row > 0 ? col + 1 : col;
+        }
+
+        function normalizeEssayParagraphs(rawParagraphs, maxChars, rows = 0, cols = 0) {
+            const allNormalized = [];
+
+            for (let p of rawParagraphs) {
+                if (typeof p !== 'string') continue;
+                // 前後の空白や全角スペースを除去
+                let text = p.trim().replace(/^[\s　]+|[\s　]+$/g, '');
+                if (!text) continue;
+
+                // 句読点直後以外の文節間スペース（半角・全角）を除去（句読点直後のスペースも不要な空きマスにならないよう正規化）
+                text = text.replace(/[\s　]+/g, '');
+                // 英語表記や誤表記の正規化
+                text = text.replace(/ゲエム/g, 'ゲーム');
+
+                // 閉じカギ括弧の後ろにそのまま地の文が続いている場合は必ず別段落に分割する
+                const splitParts = text.split(/(?<=(?:。」|」))(?=[^\s　」])/);
+                for (let part of splitParts) {
+                    const trimmedPart = part.trim();
+                    if (!trimmedPart) continue;
+                    // 会話文でない場合は文末に「。」を補完
+                    let normalized = trimmedPart;
+                    if (normalized.endsWith('」') && !normalized.startsWith('「')) {
+                        normalized = '「' + normalized;
+                    }
+                    if (!normalized.startsWith('「') && !normalized.endsWith('。') && !normalized.endsWith('」')) {
+                        normalized += '。';
+                    }
+                    if (normalized.startsWith('「') && !normalized.endsWith('」')) {
+                        normalized += '。」';
+                    }
+                    allNormalized.push(normalized);
+                }
+            }
+
+            // 収まり判定ヘルパー（文字数上限および原稿用紙列数のチェック）
+            const fitsBoard = (list, reserveColForFalseBreak = false) => {
+                if (rows > 0 && cols > 0) {
+                    const usedCols = estimateRequiredColsForParagraphs(list, rows);
+                    const limitCols = reserveColForFalseBreak ? Math.max(1, cols - 1) : cols;
+                    return usedCols <= limitCols;
+                }
+                const sumLen = list.reduce((acc, s) => acc + s.length, 0);
+                return sumLen <= maxChars;
+            };
+
+            // 会話文のインデックスを探索（会話文と直後の「と、〜」をセットで保持し、途中の段落飛ばしによる不整合を防ぐ）
+            const dialogueIdx = allNormalized.findIndex(s => s.startsWith('「') && s.endsWith('」'));
+            let cleanList = [];
+
+            const buildSequential = (sourceList, reserveCol) => {
+                const res = [];
+                let totalChars = 0;
+                for (let i = 0; i < sourceList.length; i++) {
+                    const segText = sourceList[i];
+                    // 会話文が直前に存在しないのに「と、〜いいました」「と、〜きいてみました」等の文を追加することは厳禁
+                    const prev = res.length > 0 ? res[res.length - 1] : '';
+                    if (isDialogueFollowUpText(segText) && !(prev.startsWith('「') && prev.endsWith('」'))) {
+                        continue;
+                    }
+
+                    // 会話文とその直後の「と、〜」はセットで収まるか確認する
+                    const nextSeg = (i + 1 < sourceList.length) ? sourceList[i + 1] : '';
+                    const isDialogueWithFollowUp = segText.startsWith('「') && segText.endsWith('」') && isDialogueFollowUpText(nextSeg);
+                    if (isDialogueWithFollowUp) {
+                        const pairCandidate = [...res, segText, nextSeg];
+                        const pairLen = totalChars + segText.length + nextSeg.length;
+                        if ((rows > 0 && cols > 0 ? fitsBoard(pairCandidate, reserveCol) : pairLen <= maxChars) || res.length === 0) {
+                            res.push(segText, nextSeg);
+                            totalChars = pairLen;
+                            i++;
+                            continue;
+                        } else {
+                            break;
+                        }
+                    }
+
+                    const candidate = [...res, segText];
+                    const nextLen = totalChars + segText.length;
+                    const withinLimit = (rows > 0 && cols > 0)
+                        ? (fitsBoard(candidate, reserveCol) && nextLen <= Math.max(maxChars, Math.floor(rows * cols * 0.85)))
+                        : (nextLen <= maxChars);
+
+                    if (withinLimit || res.length < 2) {
+                        if (rows > 0 && cols > 0 && !fitsBoard(candidate, false) && res.length >= 1) {
+                            break;
+                        }
+                        res.push(segText);
+                        totalChars = nextLen;
+                    } else {
+                        break;
+                    }
+                }
+                return res;
+            };
+
+            const needReserveCol = (rows >= 10 && cols >= 10);
+            cleanList = buildSequential(allNormalized, needReserveCol);
+
+            // 会話文が文字数や列数の都合で入らなかった場合、会話文の直前にある2段落目以降を1つ省いて会話文＋「と、〜」を収める
+            const hasDialogueInClean = cleanList.some(s => s.startsWith('「') && s.endsWith('」'));
+            if (!hasDialogueInClean && dialogueIdx >= 2) {
+                const compactSource = [allNormalized[0], ...allNormalized.slice(dialogueIdx)];
+                const compactList = buildSequential(compactSource, needReserveCol);
+                if (compactList.some(s => s.startsWith('「') && s.endsWith('」')) && fitsBoard(compactList, false)) {
+                    cleanList = compactList;
+                }
+            }
+
+            // 会話文で終わった場合は「と、ぼくはいいました。」を補完（収まる場合）
+            if (cleanList.length > 0) {
+                const lastP = cleanList[cleanList.length - 1];
+                if (lastP.startsWith('「') || lastP.endsWith('」')) {
+                    const follow = 'と、ぼくはいいました。';
+                    if (!(rows > 0 && cols > 0) || fitsBoard([...cleanList, follow], false)) {
+                        cleanList.push(follow);
+                    }
+                }
+            }
+
+            // 最終安全チェック：会話文がない場合に「と、いいました」「と、きいてみました」等の会話受け文が絶対に残らないように除外
+            const finalList = [];
+            for (const item of cleanList) {
+                const prev = finalList.length > 0 ? finalList[finalList.length - 1] : '';
+                if (isDialogueFollowUpText(item) && !(prev.startsWith('「') && prev.endsWith('」'))) {
+                    continue;
+                }
+                finalList.push(item);
+            }
+            return finalList;
+        }
+
+        // テーマ別の豊富なフォールバック作文プール（API未接続時やオフラインでも毎回新鮮な問題を出題）
+        const FALLBACK_ESSAYS = {
+            'かぞくと りょこうに いった はなし': [
+                [
+                    'なつやすみに、かぞくでうみへりょこうにいきました。',
+                    'くるまのまどから、あおいそらとひろいうみがみえました。',
+                    '「わあ、うみがきらきらひかっているよ。」',
+                    'と、ぼくはおおきなこえでいいました。',
+                    'すなはまでかいがらをたくさんひろって、とてもたのしかったです。'
+                ],
+                [
+                    'きのう、かぞくみんなでおんせんりょこうにいきました。',
+                    'りょかんのゆうごはんには、おいしいおさしみがでました。',
+                    '「このおさしみは、すごくあまくておいしいね。」',
+                    'と、いもうとがにこにこしながらいいました。',
+                    'おおきなおふろにもはいれて、さいこうのおもいでになりました。'
+                ]
+            ],
+            'ともだちと あそんだ はなし': [
+                [
+                    'ほうかごに、こうえんでともだちとおにごっこをしました。',
+                    'ぜんりょくではしったので、あせがたっぷりふきだしました。',
+                    '「つぎはぼくがおにをやるから、みんなにげてね。」',
+                    'と、けんたくんがげんきよくいいました。',
+                    'ゆうやけになるまであそんで、とてもたのしかったです。'
+                ],
+                [
+                    'どようびに、ともだちのいえでボードゲームをしました。',
+                    'さいころのめがなかなかでなくて、どきどきしました。',
+                    '「やったあ、あとひとマスでゴールだよ。」',
+                    'と、ゆいちゃんがうれしそうにさけびました。',
+                    'みんなでわらいあって、またあそぶやくそくをしました。'
+                ]
+            ],
+            'うんどうかい': [
+                [
+                    'きょうは、ずっとたのしみにしていたうんどうかいです。',
+                    'ぼくは、きょうそうとつなひきにしゅつじょうしました。',
+                    '「いっしょに力をあわせて、ぜったいにかとうね。」',
+                    'と、クラスのなかまとこえをかけあいました。',
+                    'さいごまであきらめずにはしりきって、むねがいっぱいになりました。'
+                ],
+                [
+                    'うんどうかいのリレーで、ぼくはアンカーをはしりました。',
+                    'バトンをうけとったとき、むねがどきどきしました。',
+                    '「がんばれ、もうすこしでぬかせるぞ。」',
+                    'と、おうえんせきからおおきなこえがきこえました。',
+                    '一いになって、みんなでばんざいをしてよろこびました。'
+                ]
+            ],
+            'じゅぎょう': [
+                [
+                    'さんすうのじゅぎょうで、むずかしいぶんしょうだいにちょうせんしました。',
+                    'ノートにずをかいて、じゅんばんにかんがえました。',
+                    '「そういうやりかたでとけばいいのか。」',
+                    'と、ぼくはおもわずこえにだしていいました。',
+                    'せいかいできたときは、とてもうれしかったです。'
+                ],
+                [
+                    'りかのじゅぎょうで、あさがおのかんさつをしました。',
+                    'きのうまでつぼみだったのに、むらさきのはながさいていました。',
+                    '「わあ、はなびらがとてもきれいだね。」',
+                    'と、となりのせきのともだちがいいました。',
+                    'かんさつカードに、いろえんぴつでていねいにえをかきました。'
+                ]
+            ],
+            'えんそく': [
+                [
+                    'あきのえんそくで、おおきなどうぶつえんにいきました。',
+                    'キリンやゾウがすぐちかくにいて、びっくりしました。',
+                    '「キリンのくびは、おもっていたよりもずっと長いね。」',
+                    'と、ぼくはともだちにおどろいていいました。',
+                    'おべんとうもおいしくて、わすれられない一日になりました。'
+                ],
+                [
+                    'バスにのって、みどりがいっぱいのやまへえんそくにいきました。',
+                    'てっぺんまであるくのは、すこしたいへんでした。',
+                    '「あそこから、ぼくたちのまちがみえるよ。」',
+                    'と、せんせいがゆびをさしておしえてくれました。',
+                    'すずしいかぜがふいて、とてもきもちがよかったです。'
+                ]
+            ],
+            'ネットゲーム': [
+                [
+                    'しゅうまつに、ともだちとオンラインのネットゲームをしました。',
+                    'きょうりょくして、つよいモンスターをたおすさくせんです。',
+                    '「ぼくがまえでまもるから、うしろからこうげきしてね。」',
+                    'と、ぼくはマイクにむかっていいました。',
+                    'みごとにクリアできて、みんなで大よろこびしました。'
+                ],
+                [
+                    'じかんをきめて、ネットゲームでまちづくりをしました。',
+                    'きれいなはしやおしろを、すこしずつくみたてました。',
+                    '「このおしろのてっぺんに、はたをかざろうよ。」',
+                    'と、ともだちがたのしそうにていあんしました。',
+                    'すてきなまちがかんせいして、とてもまんぞくしました。'
+                ]
+            ],
+            'コレクション': [
+                [
+                    'ぼくは、きれいなきらきらシールをコレクションしています。',
+                    'とくべつなファイルに、しゅるいごとにたいせつにならべています。',
+                    '「このにじいろのシールが、いちばんのおきにいりだよ。」',
+                    'と、ぼくはかぞくにじまんしてみせました。',
+                    'これからもすこしずつあつめて、たからものにしたいです。'
+                ],
+                [
+                    'わたしは、かわいいけしごむをたくさんコレクションしています。',
+                    'くだものやどうぶつのかたちをしていて、みているだけでたのしいです。',
+                    '「このパンダのけしごむは、もったいなくてつかえないね。」',
+                    'と、おかあさんがわらっていいました。',
+                    'きれいなはこにいれて、まいにちながめています。'
+                ]
+            ],
+            '家族で観光地やお店に行った話': [
+                [
+                    'にちようびに、かぞくでゆうめいなおしろへかんこうにいきました。',
+                    'いしがきがとてもたかくて、おどろきました。',
+                    '「むかしの人は、どうやってこのおおきないしをはこんだのかな。」',
+                    'と、ぼくはおとうさんにきいてみました。',
+                    'てんしゅかくからのながめがきれいで、しゃしんをたくさんとりました。'
+                ],
+                [
+                    'かぞくみんなで、あたらしくできたパンやさんへいきました。',
+                    'おみせのなかには、やきたてのパンのいいにおいがひろがっていました。',
+                    '「このチョココロネ、すごくおいしそうだね。」',
+                    'と、いもうとが目をかがやかせてえらびました。',
+                    'いえにかえってすぐたべたら、ふわふわでとてもおいしかったです。'
+                ]
+            ],
+            '読んだ本の感想': [
+                [
+                    'ぼくは、としょしつでかりたぼうけんの本をよみました。',
+                    'しゅじんこうがなかまとちからをあわせて、なぞをとくおはなしです。',
+                    '「つぎはどうなるんだろう、はやくよみたい。」',
+                    'と、ぼくはページをめくる手がとまりませんでした。',
+                    'ゆうきをもってちょうせんすることのたいせつさをまなびました。'
+                ],
+                [
+                    'わたしは、どうぶつのおいしゃさんの本をよみました。',
+                    'びょうきのいぬやねこを、やさしくちりょうするすがたにかんどうしました。',
+                    '「わたしも、どうぶつをたすけられる人になりたいな。」',
+                    'と、わたしはいいました。',
+                    'いのちをたいせつにするきもちが、もっとつよくなりました。'
+                ]
+            ],
+            '友達とのエピソード': [
+                [
+                    'かえりみちに、きゅうにあめがふってきてこまっていました。',
+                    'すると、ともだちがかさをいっしょにいれてくれました。',
+                    '「ぼくのいえはちかいから、いっしょにかえろう。」',
+                    'と、ともだちがえがおでいってくれました。',
+                    'ともだちのやさしさがうれしくて、こころがあたたかくなりました。'
+                ],
+                [
+                    'ずこうのじかんで、ぼくははさみをわすれてしまいました。',
+                    'となりのせきのともだちが、すぐにかしてくれました。',
+                    '「つかいおわったらでいいから、ゆっくりつかってね。」',
+                    'と、やさしくこえをかけてくれました。',
+                    'おかげでさくひんがかんせいして、しっかりおれいをいいました。'
+                ]
+            ],
+            '参観日にドキドキした話': [
+                [
+                    'きょうは、おかあさんがくるさんかんびでした。',
+                    'こくごのじゅぎょうで、みんなのまえではっぴょうします。',
+                    '「まちがえずに、おおきなこえでいえるかな。」',
+                    'と、ぼくはむねがどきどきしていました。',
+                    'うまくはっぴょうできて、ほっとしました。'
+                ],
+                [
+                    'さんかんびで、おとうさんがうしろからみていました。',
+                    'せんせいにあてられて、せきからたちあがりました。',
+                    '「きんちょうするけど、がんばってこたえよう。」',
+                    'と、わたしはこころのなかでつぶやきました。',
+                    'おかあさんもにこにこしてくれて、うれしかったです。'
+                ]
+            ],
+            '友達とけんかした話': [
+                [
+                    'きのう、やすみじかんにともだちとけんかをしました。',
+                    'ボールをつかうじゅんばんで、いけんがぶつかったのです。',
+                    '「さっきはつよくいって、ほんとうにごめんね。」',
+                    'と、ほうかごにぼくからあやまりました。',
+                    'すぐになかなおりができて、またいっしょにかえりました。'
+                ],
+                [
+                    'ずこうのじかんに、となりのともだちとけんかをしました。',
+                    'ことばがたりなくて、おたがいにおこってしまったのです。',
+                    '「わたしもわるかったよ、もういちどなかよくしよう。」',
+                    'と、ともだちがやさしくいってくれました。',
+                    'ちゃんとはなしあうことのたいせつさがわかりました。'
+                ]
+            ],
+            'プールに行った話': [
+                [
+                    'あついにちようびに、かぞくでしみんプールへいきました。',
+                    'つめたいみずにはいると、とてもきもちがよかったです。',
+                    '「みてみて、いままでよりもながくおよげたよ。」',
+                    'と、ぼくはおとうさんにえがおでいいました。',
+                    'ながれるプールもたのしくて、なんどもまわりました。'
+                ],
+                [
+                    'なつやすみに、ともだちとおおきなプールへいきました。',
+                    'うきわにつかまって、ぷかぷかうかんであそびました。',
+                    '「ウォータースライダーに、いっしょにのろうよ。」',
+                    'と、ともだちがげんきよくさそってくれました。',
+                    'みずしぶきがいっぱいかかって、おおわらいしました。'
+                ]
+            ],
+            '部屋の掃除をした話': [
+                [
+                    'どようびのあさに、じぶんのへやのそうじをしました。',
+                    'ゆかにちらばっていたおもちゃやほんを、かたづけました。',
+                    '「わあ、なくしていたけしごむがみつかったよ。」',
+                    'と、ぼくはおどろいてこえをあげました。',
+                    'へやがぴかぴかになって、きぶんがすっきりしました。'
+                ],
+                [
+                    'おかあさんといっしょに、へやのおおそうじをしました。',
+                    'ぞうきんでつくえのうえを、きれいにふきあげました。',
+                    '「とてもきれいになったね、よくがんばったよ。」',
+                    'と、おかあさんがほめてくれました。',
+                    'これからもまいにち、きちんとせいりせいとんしたいです。'
+                ]
+            ],
+            '料理をした話': [
+                [
+                    'にちようびのゆうごはんに、カレーづくりをてつだいました。',
+                    'たまねぎとにんじんを、ほうちょうでそっときりました。',
+                    '「いいにおいがしてきたね、はやくたべたいな。」',
+                    'と、おとうとがだいどころをのぞきこみました。',
+                    'じぶんでつくったカレーは、とくべつにおいしかったです。'
+                ],
+                [
+                    'おかあさんにおそわりながら、たまごやきをつくりました。',
+                    'フライパンでくるくるまくのが、すこしむずかしかったです。',
+                    '「ふわふわで、おみせのたまごやきみたいだよ。」',
+                    'と、かぞくみんながよろこんでたべてくれました。',
+                    'こんどは、べつのりょうりにもちょうせんしたいです。'
+                ]
+            ],
+            'カラオケに行った話': [
+                [
+                    'やすみのひに、かぞくみんなでカラオケにいきました。',
+                    'ぼくは、だいすきなアニメのうたをえらびました。',
+                    '「おっきなこえでうたうと、すごくきもちいいね。」',
+                    'と、ぼくはマイクをにぎっていいました。',
+                    'みんなでてびょうしをして、とてももりあがりました。'
+                ],
+                [
+                    'ともだちのたんじょうびに、カラオケへあそびにいきました。',
+                    'キラキラしたへやで、じゅんばんにすきなきょくをうたいました。',
+                    '「つぎはみんなでいっしょに、あのうたをうたおうよ。」',
+                    'と、ともだちがたのしそうにいいました。',
+                    'じかんがあっというまにすぎて、またいきたいとおもいました。'
+                ]
+            ],
+            'ショード動画を見た話': [
+                [
+                    'おやつのじかんに、おもしろいショートどうがをみました。',
+                    'かわいいこねこがジャンプするすがたに、わらってしまいました。',
+                    '「このねこちゃん、すごくげんきがいっぱいだね。」',
+                    'と、いもうととがめんをみながらはなしました。',
+                    'じかんをきめて、たのしくみるやくそくをまもっています。'
+                ],
+                [
+                    'しゅくだいがおわってから、りょうりのショートどうがをみました。',
+                    'かんたんなおかしを、あっというまにつくるどうがでした。',
+                    '「これならぼくにも、かぞくといっしょにつくれそうだよ。」',
+                    'と、ぼくはおかあさんにどうがをみせました。',
+                    'こんどのやすみに、ためしてみることにきめました。'
+                ]
+            ],
+            '自転車を練習した話': [
+                [
+                    'どようびに、おとうさんとじてんしゃのれんしゅうをしました。',
+                    'ほじょりんをはずしたので、さいしょはふらふらしました。',
+                    '「まえをしっかりみて、ペダルをこいでみよう。」',
+                    'と、おとうさんがうしろからこえをかけてくれました。',
+                    'なんどもれんしゅうして、ひとりでのれるようになりました。'
+                ],
+                [
+                    'こうえんのひろばで、じてんしゃにのるれんしゅうをしました。',
+                    'ころびそうになって、すこしこわかったです。',
+                    '「だいじょうぶ、いまとてもじょうずにバランスがとれているよ。」',
+                    'と、おかあさんがえがおでほめてくれました。',
+                    'かぜをきってはしるのが、とてもきもちよかったです。'
+                ]
+            ],
+            '野球をした話': [
+                [
+                    'にちようびに、ともだちとひろばでやきゅうをしました。',
+                    'ぼくはバッターになって、おもいきりバットをふりました。',
+                    '「やったあ、ボールがとおくまでとんでいったよ。」',
+                    'と、ぼくはよろこんでるいをはしりました。',
+                    'みんなでこえをだしあって、とてもたのしかったです。'
+                ],
+                [
+                    'おとうさんとキャッチボールをして、やきゅうのれんしゅうをしました。',
+                    'グローブでボールをとると、いいおとがなります。',
+                    '「いいボールだね、つぎはとるれんしゅうをしよう。」',
+                    'と、おとうさんがうれしそうにいいました。',
+                    'もっとじょうずになって、しあいにかちたいです。'
+                ]
+            ],
+            '好きなユーチューバーの話': [
+                [
+                    'ぼくには、まいにちどうがをみているすきなユーチューバーがいます。',
+                    'おもしろいじっけんやゲームを、たのしくしょうかいしてくれます。',
+                    '「きょうのどうがも、すごくわくわくするね。」',
+                    'と、おとうとといっしょにわらいながらみました。',
+                    'じかんをまもって、これからもおうえんしたいです。'
+                ],
+                [
+                    'わたしは、こうさくをつくるユーチューバーのどうががだいすきです。',
+                    'みぢかなざいりょうで、かわいいこものをていねいにつくります。',
+                    '「わたしも、このおなじかざりをつくってみたいな。」',
+                    'と、わたしはおかあさんにどうがをみせました。',
+                    'つぎのやすみに、ざいりょうをそろえてちょうせんします。'
+                ]
+            ],
+            '好きなおもちゃの話': [
+                [
+                    'ぼくのいちばんすきなおもちゃは、カラフルなブロックです。',
+                    'いろいろなパーツをくみあわせて、おしろやくるまをつくります。',
+                    '「みてみて、おおきなひこうきがかんせいしたよ。」',
+                    'と、ぼくはおとうさんにじまんしてみせました。',
+                    'あたらしいかたちをかんがえるのが、とてもたのしいです。'
+                ],
+                [
+                    'わたしは、ふわふわのくまのぬいぐるみがだいすきです。',
+                    'たんじょうびにおばあちゃんからプレゼントしてもらいました。',
+                    '「きょうもいっしょに、たのしくあそぼうね。」',
+                    'と、わたしはぬいぐるみにやさしくはなしかけました。',
+                    'ねるときもいつもそばにいて、たいせつなたからものです。'
+                ]
+            ],
+            'ピアノの練習をした話': [
+                [
+                    'まいにちゆうがたに、いえでピアノのれんしゅうをしています。',
+                    'りょうてであわせてひくところが、すこしむずかしいです。',
+                    '「ゆっくりでいいから、ひとつずつていねいにひこうね。」',
+                    'と、おかあさんがとなりでやさしくはげましてくれました。',
+                    'さいごまでまちがえずにひけて、とてもうれしかったです。'
+                ],
+                [
+                    'はっぴょうかいにむけて、ピアノのれんしゅうをがんばっています。',
+                    'すきなきょくをじょうずにひきたくて、なんどもくりかえしました。',
+                    '「きのうよりも、ずっときれいなねいろになったね。」',
+                    'と、せんせいがえがおでほめてくれました。',
+                    'ほんばんでも、じしんをもってひきたいとおもいます。'
+                ]
+            ]
+        };
+
+        async function fetchEssayFromGemini(theme, stageIndex) {
+            const config = STAGE_CONFIGS[stageIndex];
+            // 原稿用紙のマス数の約72%〜80%の文字数に収まるように目標文字数を設定
+            const totalCells = config.rows * config.cols;
+            const targetMaxChars = Math.max(48, Math.floor(totalCells * 0.72));
+
+            // 選択されている学年の配当漢字指示を構築
+            const gradeInstruction = selectedKanjiGrade === 0
+                ? '3. 漢字は使わず、すべてひらがな（カタカナ語はカタカナ）で書くこと。'
+                : `3. 小学校1年生〜${selectedKanjiGrade}年生までに学習する配当漢字のみを適切に使用し、${selectedKanjiGrade + 1}年生以上の未習漢字は必ずひらがなで書くこと。`;
+
+            // APIキーが設定されている場合はGeminiにリクエスト
+            if (GEMINI_API_KEY) {
+                try {
+                    const prompt = `あなたは小学校の国語の先生です。小学生が書いたような、自然でほほえましい作文を作成してください。
+テーマ: 「${theme}」
+条件:
+1. 全体で3〜5つの段落に分けること。
+2. 全体の合計文字数は、必ず ${Math.floor(targetMaxChars * 0.75)}文字〜${targetMaxChars}文字 の間に収めること。
+${gradeInstruction}
+4. 地の文の文末はすべて敬体（「〜です。」「〜ます。」「〜でした。」「〜ました。」）に統一し、常体（「〜だ。」「〜た。」）を混ぜないこと。
+5. 必ず1つ以上、会話文の段落（「〜。」で始まり「」で終わる段落）を入れること。会話文では、前の文の最後で改行し、同様に会話文の後でも改行するため、会話文とその前後の地の文は必ず別の段落に分けること。
+6. 文節の間などに無意味なスペース（空白）は一切入れないこと。
+7. 出力は以下のJSON形式のみを返すこと（マークダウン記号は不要）。
+{"paragraphs": ["段落1の文", "段落2の文", "「会話文。」", "と、〜いいました。"]}`;
+
+                    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: prompt }] }],
+                            generationConfig: {
+                                temperature: 0.85,
+                                responseMimeType: 'application/json'
+                            }
+                        })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+                        const parsed = JSON.parse(text);
+                        if (parsed && Array.isArray(parsed.paragraphs) && parsed.paragraphs.length >= 2) {
+                            const gradeConverted = convertEssayParagraphsForGrade(parsed.paragraphs, selectedKanjiGrade);
+                            const normalized = normalizeEssayParagraphs(gradeConverted, targetMaxChars, config.rows, config.cols);
+                            if (normalized.length >= 2) {
+                                return normalized;
+                            }
+                        }
+                    }
+                } catch (e) {
+                    // API失敗時はフォールバックへ
+                }
+            }
+
+            // フォールバック：テーマに沿った自然な作文から前回と異なるものを選択し、選択学年の漢字表記へ変換してステージサイズに調整
+            await new Promise(r => setTimeout(r, 350)); // 考えている演出を少しだけ見せる
+            const chosen = pickFallbackEssay(theme);
+            const gradeConverted = convertEssayParagraphsForGrade(chosen, selectedKanjiGrade);
+            return normalizeEssayParagraphs(gradeConverted, targetMaxChars, config.rows, config.cols);
+        }
+
+        // ==========================================
+        // 7. 原稿用紙ロジック＆間違い生成エンジン
+        // ==========================================
+        let currentRows = 9;
+        let currentCols = 9;
+        let essaySegments = []; // 段落ごとのデータ構造
+        let gridData = [];      // [col][row] のマス目データ
+        let selectedCell = { col: 0, row: 0 };
+        let remainingErrors = 4;
+        let isStageClearing = false;
+        let hintsRemaining = 3;
+        let hintCell = null; // 現在ヒント点灯中の { col, row }
+
+        /**
+         * 作文の段落リストから、原稿用紙の正しいルールに基づく構造を作り、
+         * 指定された数(targetErrorCount)だけ誤りを仕込む
+         */
+        function buildEssaySegmentsWithErrors(paragraphs, targetErrorCount, rows, cols, stageIndex) {
+            // まず正しい原稿用紙構造を作成
+            const segments = paragraphs.map((p, idx) => {
+                const isDialogue = p.startsWith('「');
+                const prevText = idx > 0 ? paragraphs[idx - 1] : '';
+                const isDialogueFollowUp = idx > 0 && prevText.endsWith('」') && p.startsWith('と、');
+                // 会話の直後の「と、〜いいました。」は段落冒頭1マス空け不要、それ以外の段落は1マス空けが必要
+                const needIndent = !isDialogue && !isDialogueFollowUp;
+                // 2段落目以降は原則改行して新しい行から始める
+                const needNewLineBefore = idx > 0;
+
+                return {
+                    id: idx,
+                    chars: Array.from(p),
+                    isDialogue: isDialogue,
+                    isDialogueFollowUp: isDialogueFollowUp,
+                    // 正しい状態
+                    correctIndent: needIndent,
+                    correctNewLineBefore: needNewLineBefore,
+                    correctDialogueWrapIndent: isDialogue, // 会話文が2行目以降に折り返す際の1マス空け
+                    // 現在の状態（誤りを仕込むとここが変化する）
+                    hasIndent: needIndent,
+                    hasNewLineBefore: needNewLineBefore,
+                    hasDialogueWrapIndent: isDialogue,
+                    // 仕込まれた誤りフラグ
+                    indentError: false,
+                    newLineError: false,
+                    dialogueWrapError: false,
+                    falseBreakError: false,
+                    falseBreakAt: -1,
+                    // 文字単位の誤り（句読点抜け、かぎかっこ抜け、文中の無意味なスペース）
+                    charErrors: {} // index -> { type: 'MISSING_TEN' | 'MISSING_MARU' | 'MISSING_OPEN_KAGI' | 'MISSING_CLOSE_KAGI' | 'EXTRA_MID_SPACE', originalChar: string }
+                };
+            });
+
+            // 仕込める誤り候補を収集
+            const candidates = [];
+
+            // ステージ1〜2は「。」「、」「「」「。」」などの基本誤りを優先し、難易度に応じて行頭スペースや改行誤りを増やす
+            const isEasyStage = stageIndex <= 1;
+
+            // ステージ5 (stageIndex === 4)、ステージ7 (stageIndex === 6)、ステージ9 (stageIndex === 8) では
+            // 「↲」ボタンで改行すると正解になる問題（会話文の前または後ろでの改行忘れ）を必ず1カ所出題する
+            const isMandatoryNewLineStage = (stageIndex === 4 || stageIndex === 6 || stageIndex === 8);
+
+            // rebuildGridFromSegments と完全に同じルール（ぶら下がり含む）で各段落の開始・終了位置を計算するシミュレーター
+            const simulateLayout = (useCorrectState) => {
+                let sCol = 0;
+                let sRow = 0;
+                const segStarts = [];
+                const lineStartKeys = new Set();
+                const validMidKeys = new Set();
+                const dialogueWrapSegs = new Set();
+                const validFalseBreakSegs = new Set();
+
+                for (let sIdx = 0; sIdx < segments.length; sIdx++) {
+                    const seg = segments[sIdx];
+                    const prevSeg = sIdx > 0 ? segments[sIdx - 1] : null;
+                    const prevEndsDialogue = prevSeg && (prevSeg.isDialogue || (prevSeg.chars.length > 0 && prevSeg.chars[prevSeg.chars.length - 1] === '」'));
+                    const doNewLine = useCorrectState
+                        ? seg.correctNewLineBefore
+                        : (seg.hasNewLineBefore || (prevEndsDialogue && !seg.newLineError));
+
+                    // 改行処理を行う前の位置（直前段落の終了位置）を記録
+                    const beforeBreakCol = sCol;
+                    const beforeBreakRow = sRow;
+
+                    if (sIdx > 0 && doNewLine && sRow > 0) {
+                        sRow = 0;
+                        sCol++;
+                    }
+
+                    segStarts[sIdx] = {
+                        col: sCol,
+                        row: sRow,
+                        beforeBreakCol,
+                        beforeBreakRow
+                    };
+
+                    const doIndent = useCorrectState ? seg.correctIndent : seg.hasIndent;
+                    if (doIndent) {
+                        sRow++;
+                        if (sRow >= rows) {
+                            sRow = 0;
+                            sCol++;
+                        }
+                    }
+
+                    let placedInSeg = 0;
+                    for (let cIdx = 0; cIdx < seg.chars.length; cIdx++) {
+                        const err = useCorrectState ? null : seg.charErrors[cIdx];
+                        if (err && err.type === 'SKIP_COMBINED_CLOSE') continue;
+
+                        if (!useCorrectState && seg.falseBreakError && seg.falseBreakAt === cIdx && sRow > 0 && sCol < cols) {
+                            validFalseBreakSegs.add(sIdx);
+                            sRow = 0;
+                            sCol++;
+                        }
+
+                        const ch = seg.chars[cIdx];
+                        const nextCh = cIdx + 1 < seg.chars.length ? seg.chars[cIdx + 1] : '';
+                        const isComb = ch === '。' && nextCh === '」';
+                        const isPunctOrClose = ch === '、' || ch === '。' || ch === '」';
+
+                        // ぶら下がり対象（行頭に句読点・閉じかっこが来る場合、直前の行末にぶら下げてマスを進めない）
+                        if (sRow === 0 && sCol > 0 && isPunctOrClose && !(err && err.type.startsWith('MISSING_'))) {
+                            lineStartKeys.add(`${sIdx}_${cIdx}`);
+                            if (isComb) cIdx++;
+                            continue;
+                        }
+
+                        const doWrapIndent = useCorrectState ? seg.correctDialogueWrapIndent : seg.hasDialogueWrapIndent;
+                        if (seg.isDialogue && placedInSeg > 0 && sRow === 0) {
+                            if (sCol < cols) {
+                                dialogueWrapSegs.add(sIdx);
+                            }
+                            if (doWrapIndent) {
+                                sRow++;
+                                if (sRow >= rows) {
+                                    sRow = 0;
+                                    sCol++;
+                                }
+                            }
+                        }
+
+                        if (err && err.type.startsWith('MISSING_')) {
+                            if (err.type === 'MISSING_CLOSE_KAGI') cIdx++;
+                            continue;
+                        }
+
+                        if (useCorrectState && cIdx >= 2 && cIdx <= seg.chars.length - 3 && sRow >= 2 && sRow <= rows - 3) {
+                            if (ch !== '、' && ch !== '。' && ch !== '」' && ch !== '「') {
+                                validMidKeys.add(`${sIdx}_${cIdx}`);
+                            }
+                        }
+
+                        sRow++;
+                        placedInSeg++;
+                        if (sRow >= rows) {
+                            sRow = 0;
+                            sCol++;
+                        }
+                        if (isComb) cIdx++;
+                    }
+                }
+
+                const usedCols = sRow > 0 ? sCol + 1 : sCol;
+                return { segStarts, lineStartKeys, validMidKeys, dialogueWrapSegs, validFalseBreakSegs, usedCols };
+            };
+
+            // 正しい状態での配置を正確に事前シミュレーション
+            const initialSim = simulateLayout(true);
+            const lineStartCharKeys = initialSim.lineStartKeys;
+            const validMidBreakCharKeys = initialSim.validMidKeys;
+            const lineEndCloseNewLineSegs = new Set();
+            const lineEndNaturalBreakSegs = new Set();
+
+            segments.forEach((seg, sIdx) => {
+                if (sIdx > 0 && initialSim.segStarts[sIdx].beforeBreakRow === 0) {
+                    const prevSegSim = segments[sIdx - 1];
+                    const pLen = prevSegSim.chars.length;
+                    if (pLen >= 2 && prevSegSim.chars[pLen - 2] === '。' && prevSegSim.chars[pLen - 1] === '」') {
+                        lineEndCloseNewLineSegs.add(sIdx);
+                    }
+                    lineEndNaturalBreakSegs.add(sIdx);
+                }
+            });
+
+            segments.forEach((seg, sIdx) => {
+                if (!isEasyStage) {
+                    // ② 会話文が2行以上にわたる場合、2行目頭のスペース抜け誤りを候補に追加
+                    if (seg.isDialogue && initialSim.dialogueWrapSegs.has(sIdx)) {
+                        candidates.push({
+                            type: 'DIALOGUE_WRAP_INDENT_MISSING',
+                            sIdx,
+                            priority: 11
+                        });
+                    }
+
+                    // 1. 最初の1マスを空けていない誤り（会話文ではない段落のみ。会話文には絶対に適用しない）
+                    if (!seg.isDialogue && !seg.isDialogueFollowUp && seg.chars[0] !== '「' && !seg.chars.includes('」') && seg.correctIndent && !lineEndNaturalBreakSegs.has(sIdx)) {
+                        candidates.push({
+                            type: 'INDENT_MISSING',
+                            sIdx,
+                            priority: 10
+                        });
+                    }
+
+                    // 2. 改行すべき場所で改行していない誤り（厳密にステージ5・7・9のみで出題する）
+                    if (isMandatoryNewLineStage && seg.correctNewLineBefore && (seg.isDialogue || segments[sIdx - 1].isDialogue) && !lineEndCloseNewLineSegs.has(sIdx) && !lineEndNaturalBreakSegs.has(sIdx)) {
+                        const isBeforeDialogue = seg.isDialogue;
+                        const isAfterDialogue = !seg.isDialogue && segments[sIdx - 1].isDialogue;
+                        let nlPriority = 200;
+                        if (stageIndex === 4 && isAfterDialogue) {
+                            nlPriority = 220;
+                        } else if (stageIndex === 6 && isBeforeDialogue) {
+                            nlPriority = 220;
+                        } else if (stageIndex === 8 && isAfterDialogue) {
+                            nlPriority = 220;
+                        }
+                        candidates.push({
+                            type: 'NEWLINE_MISSING',
+                            sIdx,
+                            isBeforeDialogue,
+                            isAfterDialogue,
+                            priority: nlPriority
+                        });
+                    }
+
+                    // 3. ① 改行すべきではない場所で改行している誤り（BS･DELボタンで解消）
+                    if (seg.chars.length >= 6) {
+                        const midStart = Math.floor(seg.chars.length / 2);
+                        let chosenBreakPos = -1;
+                        for (let offset = 0; offset < seg.chars.length; offset++) {
+                            const tryIdx = (midStart + offset) % seg.chars.length;
+                            if (validMidBreakCharKeys.has(`${sIdx}_${tryIdx}`)) {
+                                chosenBreakPos = tryIdx;
+                                break;
+                            }
+                        }
+                        if (chosenBreakPos !== -1) {
+                            candidates.push({
+                                type: 'FALSE_BREAK',
+                                sIdx,
+                                charIdx: chosenBreakPos,
+                                priority: 11
+                            });
+                        }
+                    }
+                }
+
+                // 文字単位の誤り候補（行頭ぶら下がりになる位置は除外）
+                seg.chars.forEach((ch, cIdx) => {
+                    if (lineStartCharKeys.has(`${sIdx}_${cIdx}`)) return;
+
+                    if (ch === '、') {
+                        candidates.push({ type: 'MISSING_TEN', sIdx, charIdx: cIdx, priority: 8 });
+                    } else if (ch === '「') {
+                        candidates.push({ type: 'MISSING_OPEN_KAGI', sIdx, charIdx: cIdx, priority: 9 });
+                    } else if (ch === '。') {
+                        const nextCh = seg.chars[cIdx + 1];
+                        if (nextCh === '」') {
+                            candidates.push({ type: 'MISSING_CLOSE_KAGI', sIdx, charIdx: cIdx, priority: 9 });
+                        } else {
+                            candidates.push({ type: 'MISSING_MARU', sIdx, charIdx: cIdx, priority: 9 });
+                        }
+                    }
+                });
+            });
+
+            // 候補を優先度＋ランダムでシャッフル
+            candidates.sort((a, b) => (b.priority + Math.random() * 5) - (a.priority + Math.random() * 5));
+
+            // ステージ5 (stageIndex === 4)、ステージ7 (stageIndex === 6)、ステージ9 (stageIndex === 8) では
+            // 「↲」ボタンで改行すると正解になる誤り（NEWLINE_MISSING）の候補を最優先で先頭に配置
+            if (isMandatoryNewLineStage) {
+                let nlCands = candidates.filter(c => c.type === 'NEWLINE_MISSING');
+                const otherCands = candidates.filter(c => c.type !== 'NEWLINE_MISSING');
+                if (stageIndex === 4 || stageIndex === 8) {
+                    const afterD = nlCands.filter(c => c.isAfterDialogue);
+                    const restNl = nlCands.filter(c => !c.isAfterDialogue);
+                    nlCands = [...afterD, ...restNl];
+                } else if (stageIndex === 6) {
+                    const beforeD = nlCands.filter(c => c.isBeforeDialogue);
+                    const restNl = nlCands.filter(c => !c.isBeforeDialogue);
+                    nlCands = [...beforeD, ...restNl];
+                }
+                candidates.length = 0;
+                candidates.push(...nlCands, ...otherCands);
+            }
+
+            // 同じ段落に誤りが集中しすぎないように選択して適用
+            const usedSegActions = new Set();
+            let appliedCount = 0;
+            let appliedNewLineCount = 0;
+            let appliedFalseBreakCount = 0;
+            let appliedDialogueWrapCount = 0;
+            let appliedIndentCount = 0;
+            let activeNewLineSegIdx = -1;
+            const deferredPrevSegCands = [];
+
+            const applyCandidate = (cand, allowPrevSegFallback) => {
+                if (appliedCount >= targetErrorCount) return false;
+
+                // ステージ5・7・9以外では「↲」改行問題を絶対に出題せず、ステージ5・7・9では確実に1カ所のみ出題する
+                if (cand.type === 'NEWLINE_MISSING') {
+                    if (!isMandatoryNewLineStage || appliedNewLineCount >= 1) {
+                        return false;
+                    }
+                }
+
+                // ①不要な改行・②会話文2行目頭スペース・行頭スペースは1ステージ内での過度な重複を防ぐ
+                if (cand.type === 'FALSE_BREAK' && appliedFalseBreakCount >= 1) return false;
+                if (cand.type === 'DIALOGUE_WRAP_INDENT_MISSING' && appliedDialogueWrapCount >= 1) return false;
+
+                // 会話文のカギ括弧（「 と 。」）はどちらか片方のみ出題し、必ず片方が表示されている状態にする
+                if (cand.type === 'MISSING_OPEN_KAGI' || cand.type === 'MISSING_CLOSE_KAGI') {
+                    if (usedSegActions.has(`kagi_${cand.sIdx}`)) return false;
+                }
+
+                const seg = segments[cand.sIdx];
+
+                // 1段落につき構造系誤りの衝突チェック（会話文の2行目頭スペースは1文字目の改行漏れと別マスのため両立可）
+                if (cand.type === 'DIALOGUE_WRAP_INDENT_MISSING') {
+                    if (usedSegActions.has(`wrap_${cand.sIdx}`) || seg.falseBreakError) return false;
+                } else if (['INDENT_MISSING', 'NEWLINE_MISSING', 'FALSE_BREAK'].includes(cand.type)) {
+                    if (usedSegActions.has(`struct_${cand.sIdx}`)) return false;
+                    if (cand.type === 'FALSE_BREAK' && seg.dialogueWrapError) return false;
+                    // 改行漏れと前の段落の末尾句点・閉じかっこ抜けが競合しないようにチェック
+                    if (cand.type === 'NEWLINE_MISSING' && usedSegActions.has(`end_${cand.sIdx - 1}`)) return false;
+                }
+
+                // 同一マス衝突チェック（改行漏れと開きカギ括弧抜け、誤改行位置と文字抜け）
+                if (cand.type === 'MISSING_OPEN_KAGI' && seg.newLineError) return false;
+                if (cand.type === 'NEWLINE_MISSING' && seg.charErrors[0]) return false;
+                if (cand.type === 'FALSE_BREAK' && seg.charErrors[cand.charIdx]) return false;
+                if (cand.type.startsWith('MISSING_') && seg.falseBreakError && seg.falseBreakAt === cand.charIdx) return false;
+
+                // 改行漏れが仕込まれている段落の直前段落には、位置ズレ・衝突防止のため原則エラーを仕込まない
+                if (activeNewLineSegIdx !== -1 && cand.sIdx === activeNewLineSegIdx - 1) {
+                    const isEndPunct = (cand.type === 'MISSING_MARU' && cand.charIdx === seg.chars.length - 1)
+                        || cand.type === 'MISSING_CLOSE_KAGI';
+                    if (isEndPunct || cand.type === 'FALSE_BREAK') return false;
+                    if (!allowPrevSegFallback) {
+                        deferredPrevSegCands.push(cand);
+                        return false;
+                    }
+                    // 補完時でも、直前段落での文字抜け・スペース抜けの合計が正しい終了行(beforeBreakRow)未満であることを保証し、途中修正でrow===0にならないようにする
+                    const correctBeforeRow = initialSim.segStarts[activeNewLineSegIdx]?.beforeBreakRow || 0;
+                    const existingShrinks = (seg.indentError ? 1 : 0) + (seg.dialogueWrapError ? 1 : 0) +
+                        Object.values(seg.charErrors).filter(e => e && e.type.startsWith('MISSING_')).length;
+                    const addsShrink = (cand.type === 'INDENT_MISSING' || cand.type === 'DIALOGUE_WRAP_INDENT_MISSING' || cand.type.startsWith('MISSING_')) ? 1 : 0;
+                    if (existingShrinks + addsShrink >= correctBeforeRow) {
+                        return false;
+                    }
+                }
+
+                // 改行漏れを適用する際は、盤面内(col < cols)かつ行の途中(row > 0)であることを事前検証
+                if (cand.type === 'NEWLINE_MISSING') {
+                    const curSim = simulateLayout(false);
+                    const startPos = curSim.segStarts[cand.sIdx];
+                    if (!startPos || startPos.beforeBreakRow === 0 || startPos.beforeBreakCol >= cols) {
+                        return false;
+                    }
+                }
+
+                // 仮適用して、改行漏れ位置・誤改行・会話文2行目頭スペースの破損や盤面外はみ出しが起きないか検証
+                const snapshot = {
+                    hasDialogueWrapIndent: seg.hasDialogueWrapIndent,
+                    dialogueWrapError: seg.dialogueWrapError,
+                    hasIndent: seg.hasIndent,
+                    indentError: seg.indentError,
+                    hasNewLineBefore: seg.hasNewLineBefore,
+                    newLineError: seg.newLineError,
+                    falseBreakError: seg.falseBreakError,
+                    falseBreakAt: seg.falseBreakAt,
+                    charErrors: { ...seg.charErrors }
+                };
+
+                if (cand.type === 'DIALOGUE_WRAP_INDENT_MISSING') {
+                    seg.hasDialogueWrapIndent = false;
+                    seg.dialogueWrapError = true;
+                } else if (cand.type === 'INDENT_MISSING') {
+                    seg.hasIndent = false;
+                    seg.indentError = true;
+                } else if (cand.type === 'NEWLINE_MISSING') {
+                    seg.hasNewLineBefore = false;
+                    seg.newLineError = true;
+                } else if (cand.type === 'FALSE_BREAK') {
+                    seg.falseBreakError = true;
+                    seg.falseBreakAt = cand.charIdx;
+                } else if (cand.type === 'MISSING_TEN') {
+                    seg.charErrors[cand.charIdx] = { type: 'MISSING_TEN', originalChar: '、' };
+                } else if (cand.type === 'MISSING_MARU') {
+                    seg.charErrors[cand.charIdx] = { type: 'MISSING_MARU', originalChar: '。' };
+                } else if (cand.type === 'MISSING_OPEN_KAGI') {
+                    seg.indentError = false;
+                    seg.hasIndent = false;
+                    seg.charErrors[cand.charIdx] = { type: 'MISSING_OPEN_KAGI', originalChar: '「' };
+                } else if (cand.type === 'MISSING_CLOSE_KAGI') {
+                    seg.charErrors[cand.charIdx] = { type: 'MISSING_CLOSE_KAGI', originalChar: '。」' };
+                    seg.charErrors[cand.charIdx + 1] = { type: 'SKIP_COMBINED_CLOSE', originalChar: '' };
+                } else {
+                    return false;
+                }
+
+                // 適用後のレイアウト検証：盤面からはみ出す誤改行や、既存構造エラーを消滅させる変更はロールバック
+                const afterSim = simulateLayout(false);
+                const nlTargetIdx = cand.type === 'NEWLINE_MISSING' ? cand.sIdx : activeNewLineSegIdx;
+                let invalidChange = false;
+                if (cand.type === 'FALSE_BREAK' && (afterSim.usedCols > cols || !afterSim.validFalseBreakSegs.has(cand.sIdx))) {
+                    invalidChange = true;
+                }
+                if (nlTargetIdx !== -1) {
+                    const nlPos = afterSim.segStarts[nlTargetIdx];
+                    if (!nlPos || nlPos.row === 0 || nlPos.col >= cols) {
+                        invalidChange = true;
+                    }
+                }
+                // 既に適用済みの①誤改行・②会話文2行目頭スペースが盤面上で維持されているか検証
+                for (let chkIdx = 0; chkIdx < segments.length; chkIdx++) {
+                    if (segments[chkIdx].dialogueWrapError && !afterSim.dialogueWrapSegs.has(chkIdx)) {
+                        invalidChange = true;
+                        break;
+                    }
+                    if (segments[chkIdx].falseBreakError && !afterSim.validFalseBreakSegs.has(chkIdx)) {
+                        invalidChange = true;
+                        break;
+                    }
+                }
+
+                if (invalidChange) {
+                    seg.hasDialogueWrapIndent = snapshot.hasDialogueWrapIndent;
+                    seg.dialogueWrapError = snapshot.dialogueWrapError;
+                    seg.hasIndent = snapshot.hasIndent;
+                    seg.indentError = snapshot.indentError;
+                    seg.hasNewLineBefore = snapshot.hasNewLineBefore;
+                    seg.newLineError = snapshot.newLineError;
+                    seg.falseBreakError = snapshot.falseBreakError;
+                    seg.falseBreakAt = snapshot.falseBreakAt;
+                    seg.charErrors = snapshot.charErrors;
+                    return false;
+                }
+
+                // 確定処理
+                if (cand.type === 'DIALOGUE_WRAP_INDENT_MISSING') {
+                    usedSegActions.add(`wrap_${cand.sIdx}`);
+                    appliedDialogueWrapCount++;
+                } else if (['INDENT_MISSING', 'NEWLINE_MISSING', 'FALSE_BREAK'].includes(cand.type)) {
+                    usedSegActions.add(`struct_${cand.sIdx}`);
+                }
+                if (cand.type === 'INDENT_MISSING') {
+                    appliedIndentCount++;
+                }
+                if (cand.type === 'FALSE_BREAK') {
+                    appliedFalseBreakCount++;
+                }
+                if (cand.type === 'NEWLINE_MISSING') {
+                    appliedNewLineCount++;
+                    if (activeNewLineSegIdx === -1) {
+                        activeNewLineSegIdx = cand.sIdx;
+                    }
+                }
+                if (cand.type === 'MISSING_MARU' && cand.charIdx === seg.chars.length - 1) {
+                    usedSegActions.add(`end_${cand.sIdx}`);
+                }
+                if (cand.type === 'MISSING_OPEN_KAGI' || cand.type === 'MISSING_CLOSE_KAGI') {
+                    usedSegActions.add(`kagi_${cand.sIdx}`);
+                    if (cand.type === 'MISSING_CLOSE_KAGI') {
+                        usedSegActions.add(`end_${cand.sIdx}`);
+                    }
+                }
+                appliedCount++;
+                return true;
+            };
+
+            // 各タイプの問題をバランスよく確実に出題する（ステージ5・7・9は改行漏れを最優先、ステージ3〜10は①誤改行・②会話文2行目頭スペース・行頭スペース・カギ括弧・句読点を各1問以上優先確保）
+            const tryApplyFirstOfTypes = (types) => {
+                for (const cand of candidates) {
+                    if (appliedCount >= targetErrorCount) break;
+                    if (types.includes(cand.type)) {
+                        if (applyCandidate(cand, false)) return true;
+                    }
+                }
+                return false;
+            };
+
+            if (isMandatoryNewLineStage) {
+                tryApplyFirstOfTypes(['NEWLINE_MISSING']);
+            }
+            if (!isEasyStage) {
+                tryApplyFirstOfTypes(['DIALOGUE_WRAP_INDENT_MISSING']);
+                tryApplyFirstOfTypes(['FALSE_BREAK']);
+                tryApplyFirstOfTypes(['INDENT_MISSING']);
+            }
+            tryApplyFirstOfTypes(['MISSING_OPEN_KAGI', 'MISSING_CLOSE_KAGI']);
+            tryApplyFirstOfTypes(['MISSING_TEN', 'MISSING_MARU']);
+
+            // 残りの枠を候補リストから埋める
+            for (const cand of candidates) {
+                if (appliedCount >= targetErrorCount) break;
+                applyCandidate(cand, false);
+            }
+
+            // もし他段落だけでは目標誤り数に届かなかった場合、保留していた直前段落の安全な候補から補完
+            if (appliedCount < targetErrorCount && deferredPrevSegCands.length > 0) {
+                for (const cand of deferredPrevSegCands) {
+                    if (appliedCount >= targetErrorCount) break;
+                    applyCandidate(cand, true);
+                }
+            }
+
+            return { segments, actualErrors: appliedCount };
+        }
+
+        /**
+         * 現在の essaySegments の状態から、2次元グリッド gridData[col][row] を再構築する
+         */
+        function rebuildGridFromSegments(segments, rows, cols) {
+            const grid = Array.from({ length: cols }, (_, c) =>
+                Array.from({ length: rows }, (_, r) => ({
+                    col: c,
+                    row: r,
+                    char: '',
+                    burasage: '',
+                    isError: false,
+                    errorInfo: null,
+                    segId: null,
+                    charIdx: null,
+                    justFixed: false
+                }))
+            );
+
+            let col = 0;
+            let row = 0;
+
+            segments.forEach((seg, sIdx) => {
+                if (col >= cols) return;
+
+                // 前の段落が終わった後、改行が必要かどうか（会話文の直後は、NEWLINE_MISSINGの誤り問題として出題されている場合を除き、必ず改行して次の文を続けない）
+                const prevSeg = sIdx > 0 ? segments[sIdx - 1] : null;
+                const prevEndsDialogue = prevSeg && (prevSeg.isDialogue || (prevSeg.chars.length > 0 && prevSeg.chars[prevSeg.chars.length - 1] === '」'));
+                const forceDialogueNewLine = prevEndsDialogue && !seg.newLineError;
+
+                if (sIdx > 0) {
+                    if (seg.hasNewLineBefore || forceDialogueNewLine) {
+                        if (row > 0) {
+                            row = 0;
+                            col++;
+                        }
+                    } else if (seg.newLineError) {
+                        // 誤り：改行すべき場所で改行していない！
+                        // 万一すでに行頭(row === 0)に来ていた場合は改行不要のため誤りを無効化
+                        if (row === 0) {
+                            seg.newLineError = false;
+                            seg.hasNewLineBefore = true;
+                        }
+                    }
+                }
+
+                if (col >= cols) return;
+
+                // 段落冒頭の1マス空け処理
+                if (seg.hasIndent) {
+                    // 正しく1マス空ける
+                    row++;
+                    if (row >= rows) {
+                        row = 0;
+                        col++;
+                    }
+                }
+
+                if (col >= cols) return;
+
+                // 段落内の各文字を配置
+                let placedInSeg = 0;
+                for (let cIdx = 0; cIdx < seg.chars.length; cIdx++) {
+                    if (col >= cols) break;
+
+                    const err = seg.charErrors[cIdx];
+                    if (err && err.type === 'SKIP_COMBINED_CLOSE') {
+                        continue;
+                    }
+
+                    // 改行すべきではない場所での誤改行チェック
+                    let isAfterFalseBreak = false;
+                    if (seg.falseBreakError && seg.falseBreakAt === cIdx) {
+                        // 誤ってここで次の行へ移っている。改行前の行末空きマス・改行後の文頭マスのどちらでもBS正解とする
+                        if (row > 0) {
+                            const trailingSpaceCell = grid[col][row];
+                            trailingSpaceCell.isError = true;
+                            trailingSpaceCell.errorInfo = {
+                                type: 'FALSE_BREAK',
+                                segId: sIdx,
+                                hint: 'ここは かいぎょう しなくて いいよ！（BS･DELボタン）'
+                            };
+                            row = 0;
+                            col++;
+                            isAfterFalseBreak = true;
+                        } else {
+                            // 万一すでに行頭(row === 0)に来ていた場合は誤改行を無効化
+                            seg.falseBreakError = false;
+                            seg.falseBreakAt = -1;
+                        }
+                    }
+
+                    if (col >= cols) break;
+
+                    // 行頭に「、」「。」「」」「。」」が来そうになった場合は「ぶら下がり（直前の行末マスの下に配置）」にする
+                    const rawChar = seg.chars[cIdx];
+                    const nextRawChar = cIdx + 1 < seg.chars.length ? seg.chars[cIdx + 1] : '';
+                    const isCombinedCloseRaw = rawChar === '。' && nextRawChar === '」';
+                    const isPunctuationOrClose = rawChar === '、' || rawChar === '。' || rawChar === '」';
+
+                    if (row === 0 && col > 0 && isPunctuationOrClose && !(err && err.type.startsWith('MISSING_'))) {
+                        const prevCell = grid[col - 1][rows - 1];
+                        const displayMark = isCombinedCloseRaw ? '。」' : rawChar;
+                        prevCell.burasage += displayMark;
+                        if (isCombinedCloseRaw) {
+                            cIdx++; // 次の「」」も一緒にぶら下げ処理済み
+                        }
+                        continue;
+                    }
+
+                    // 会話文が2行目以降に折り返す際の1マス空け処理（1文字目の「「」抜けのマスにはスペース誤りを重ねない）
+                    let isDialogueSecondLineStart = false;
+                    if (seg.isDialogue && placedInSeg > 0 && row === 0) {
+                        if (seg.hasDialogueWrapIndent) {
+                            row++;
+                            if (row >= rows) {
+                                row = 0;
+                                col++;
+                            }
+                            if (col >= cols) break;
+                        } else if (seg.dialogueWrapError) {
+                            isDialogueSecondLineStart = true;
+                        }
+                    }
+
+                    // 1. 段落冒頭の1マス空け漏れ（会話文でない段落の最初の文字位置に誤りフラグを設定）
+                    if (cIdx === 0 && !seg.isDialogue && !seg.isDialogueFollowUp && seg.chars[0] !== '「' && !seg.chars.includes('」') && seg.indentError && !seg.newLineError) {
+                        const cell = grid[col][row];
+                        cell.isError = true;
+                        cell.errorInfo = {
+                            type: 'INDENT_MISSING',
+                            segId: sIdx,
+                            hint: 'だんらくの さいしょは 1マス あけよう！（スペースボタン）'
+                        };
+                    }
+
+                    // 1.5 会話文2行目の1マス空け漏れ
+                    if (isDialogueSecondLineStart && placedInSeg > 0) {
+                        const cell = grid[col][row];
+                        cell.isError = true;
+                        cell.errorInfo = {
+                            type: 'DIALOGUE_WRAP_INDENT_MISSING',
+                            segId: sIdx,
+                            hint: 'かいわぶんが 2ぎょうめ以降に つづくときは、ぎょうの あたまを 1マス あけよう！（スペースボタン）'
+                        };
+                    }
+
+                    // 2. 改行漏れ（会話文では、前の文の最後で改行する。同様に会話文の後でも改行する。）
+                    // 直前の文（または会話文）の最後のマスと、次の文の先頭マスのどちらで「↲」を押しても正解とする
+                    if (cIdx === 0 && seg.newLineError && row > 0) {
+                        const nlErrorInfo = {
+                            type: 'NEWLINE_MISSING',
+                            segId: sIdx,
+                            hint: 'かいわぶんでは、まえのぶんのさいごでかいぎょうする。どうようにかいわぶんのあとでもかいぎょうするよ！（かいぎょうボタン）'
+                        };
+                        const prevEndCell = grid[col][row - 1];
+                        if (prevEndCell && !prevEndCell.isError) {
+                            prevEndCell.isError = true;
+                            prevEndCell.errorInfo = nlErrorInfo;
+                        }
+                        const cell = grid[col][row];
+                        cell.isError = true;
+                        cell.errorInfo = nlErrorInfo;
+                    }
+
+                    // 2.5 誤改行直後の文字位置にBS正解フラグを設定
+                    if (isAfterFalseBreak) {
+                        const cell = grid[col][row];
+                        cell.isError = true;
+                        cell.errorInfo = {
+                            type: 'FALSE_BREAK',
+                            segId: sIdx,
+                            hint: 'ここは かいぎょう しなくて いいよ！（BS･DELボタン）'
+                        };
+                    }
+
+                    // 3. 文字の抜け（句読点・かぎかっこが消えている位置）
+                    if (err && err.type.startsWith('MISSING_')) {
+                        const cell = grid[col][row];
+                        cell.isError = true;
+                        cell.errorInfo = {
+                            type: err.type,
+                            segId: sIdx,
+                            charIdx: cIdx,
+                            originalChar: err.originalChar,
+                            hint: getHintForMissingChar(err.type, seg.isDialogue)
+                        };
+                        // 抜けているのでこの文字自体はスキップし、次の文字をこのマスに表示する！
+                        if (err.type === 'MISSING_CLOSE_KAGI') {
+                            cIdx++; // 次の「」」も一緒に抜けた状態
+                        }
+                        continue;
+                    }
+
+                    // 4. 文中の無意味なスペース（BS･DELで削除する誤り）
+                    if (err && err.type === 'EXTRA_MID_SPACE') {
+                        const cell = grid[col][row];
+                        cell.char = ' ';
+                        cell.segId = sIdx;
+                        cell.charIdx = cIdx;
+                        cell.isError = true;
+                        cell.errorInfo = {
+                            type: 'EXTRA_MID_SPACE',
+                            segId: sIdx,
+                            charIdx: cIdx,
+                            hint: 'ぶんの とちゅうに いらない スペースが はいっているよ！（BS･DELボタン）'
+                        };
+                        row++;
+                        if (row >= rows) {
+                            row = 0;
+                            col++;
+                        }
+                        continue;
+                    }
+
+                    // 通常の文字配置（「。」の直後に「」」が続く場合は1マスに「。」」として収める）
+                    const cell = grid[col][row];
+                    const ch = seg.chars[cIdx];
+                    const nextCh = cIdx + 1 < seg.chars.length ? seg.chars[cIdx + 1] : '';
+
+                    if (ch === '。' && nextCh === '」') {
+                        cell.char = '。」';
+                        cell.segId = sIdx;
+                        cell.charIdx = cIdx;
+                        cIdx++; // 「」」もまとめて1マスに格納したのでインデックスを進める
+                    } else {
+                        cell.char = ch;
+                        cell.segId = sIdx;
+                        cell.charIdx = cIdx;
+                    }
+
+                    row++;
+                    placedInSeg++;
+                    if (row >= rows) {
+                        row = 0;
+                        col++;
+                    }
+                }
+            });
+
+            return grid;
+        }
+
+        function getHintForMissingChar(type, isDialogue = false) {
+            switch (type) {
+                case 'MISSING_TEN':
+                    return isDialogue
+                        ? 'かいわぶんの なかでは「、」（てん）や「。」（まる）を いれると よみやすくなるよ！'
+                        : 'ここに「、」（てん）を いれると ぶんが よみやすくなるよ！';
+                case 'MISSING_MARU':
+                    return isDialogue
+                        ? 'かいわぶんの なかでは「。」（まる）や「、」（てん）を いれると よみやすくなるよ！'
+                        : 'ぶんの おわりには「。」（まる）を つけよう！';
+                case 'MISSING_OPEN_KAGI': return 'かいわの はじめには「「」（かぎかっこ）を つけよう！';
+                case 'MISSING_CLOSE_KAGI': return 'かいわの おわりには「。」」（とじかっこ）を つけよう！';
+                default: return 'ただしい きごうを いれよう！';
+            }
+        }
+
+        // セグメントデータ（essaySegments）内に残っている未修正の誤りの総数をカウントする
+        function countSegmentRemainingErrors(segments) {
+            let count = 0;
+            if (!Array.isArray(segments)) return 0;
+            segments.forEach((seg) => {
+                if (seg.indentError) count++;
+                if (seg.newLineError) count++;
+                if (seg.dialogueWrapError) count++;
+                if (seg.falseBreakError) count++;
+                if (seg.charErrors) {
+                    Object.values(seg.charErrors).forEach((err) => {
+                        if (err && (err.type.startsWith('MISSING_') || err.type === 'EXTRA_MID_SPACE')) {
+                            count++;
+                        }
+                    });
+                }
+            });
+            return count;
+        }
+
+        // 現在のグリッド上に実際に存在する未修正の誤り件数を厳密にカウントする
+        function countActualRemainingErrors(grid) {
+            const seenKeys = new Set();
+            for (let c = 0; c < grid.length; c++) {
+                for (let r = 0; r < grid[c].length; r++) {
+                    const cell = grid[c][r];
+                    if (cell.isError && cell.errorInfo) {
+                        const info = cell.errorInfo;
+                        const key = `${info.type}_${info.segId}_${info.type === 'FALSE_BREAK' ? 'fb' : (info.charIdx !== undefined ? info.charIdx : 'struct')}`;
+                        seenKeys.add(key);
+                    }
+                }
+            }
+            return seenKeys.size;
+        }
+
+        // ==========================================
+        // 8. ステージ開始＆原稿用紙レンダリング
+        // ==========================================
+        async function startStage(jobId, stageIndex) {
+            isStageClearing = false;
+            hintCell = null;
+            hintsRemaining = 3;
+            updateHintButtonUI();
+            const confirmBar = document.getElementById('stage-complete-confirm-bar');
+            if (confirmBar) confirmBar.classList.add('hidden');
+            showScreen('screen-game');
+
+            const job = JOBS[jobId];
+            const config = STAGE_CONFIGS[stageIndex];
+            currentRows = config.rows;
+            currentCols = config.cols;
+
+            // ヘッダー更新
+            document.getElementById('header-job-name').textContent = job.name;
+            document.getElementById('header-stage-badge').textContent = `ステージ ${stageIndex + 1} / 10`;
+            document.getElementById('header-form-name').textContent = `${STAGE_NAMES[stageIndex]}`;
+            updateGradeBadgeUI();
+            drawCharacterSprite(document.getElementById('header-char-canvas'), jobId, stageIndex, true);
+
+            // 同じテーマが連続・頻出しないようシャッフルデッキから選択
+            const theme = pickNextTheme();
+
+            // ローディング表示
+            document.getElementById('loading-overlay').classList.remove('hidden');
+            setFeedbackMessage('');
+
+            // Geminiから作文を取得（選択学年までの漢字変換適用済み）
+            let paragraphs = await fetchEssayFromGemini(theme, stageIndex);
+
+            // 誤りを仕込む
+            let built = buildEssaySegmentsWithErrors(paragraphs, config.errors, currentRows, currentCols, stageIndex);
+            essaySegments = built.segments;
+
+            // グリッド構築（盤面上の実際の未修正エラー件数と残り誤り数を厳密に同期）
+            gridData = rebuildGridFromSegments(essaySegments, currentRows, currentCols);
+
+            // ステージごとの必須問題タイプが盤面上に存在することを検証・保証
+            const isMandatoryNewLineStage = (stageIndex === 4 || stageIndex === 6 || stageIndex === 8);
+            const hasErrorTypeOnGrid = (grid, targetType) => {
+                for (let c = 0; c < grid.length; c++) {
+                    for (let r = 0; r < grid[c].length; r++) {
+                        if (grid[c][r].isError && grid[c][r].errorInfo && grid[c][r].errorInfo.type === targetType) {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            };
+            const meetsStageRequirements = (grid) => {
+                if (isMandatoryNewLineStage && !hasErrorTypeOnGrid(grid, 'NEWLINE_MISSING')) return false;
+                if (!isMandatoryNewLineStage && hasErrorTypeOnGrid(grid, 'NEWLINE_MISSING')) return false;
+                if (stageIndex >= 2) {
+                    if (!hasErrorTypeOnGrid(grid, 'DIALOGUE_WRAP_INDENT_MISSING')) return false;
+                    if (!hasErrorTypeOnGrid(grid, 'FALSE_BREAK')) return false;
+                }
+                return true;
+            };
+
+            if (!meetsStageRequirements(gridData)) {
+                const totalCells = config.rows * config.cols;
+                const targetMaxChars = Math.max(48, Math.floor(totalCells * 0.72));
+                const themePool = FALLBACK_ESSAYS[theme] || [];
+                const retryCandidates = [...themePool, ...Object.values(FALLBACK_ESSAYS).flat()];
+                for (const fallbackRaw of retryCandidates) {
+                    const gradeConverted = convertEssayParagraphsForGrade(fallbackRaw, selectedKanjiGrade);
+                    const retryParagraphs = normalizeEssayParagraphs(gradeConverted, targetMaxChars, currentRows, currentCols);
+                    const retryBuilt = buildEssaySegmentsWithErrors(retryParagraphs, config.errors, currentRows, currentCols, stageIndex);
+                    const retryGrid = rebuildGridFromSegments(retryBuilt.segments, currentRows, currentCols);
+                    if (meetsStageRequirements(retryGrid)) {
+                        built = retryBuilt;
+                        essaySegments = retryBuilt.segments;
+                        gridData = retryGrid;
+                        break;
+                    }
+                }
+            }
+
+            const actualCount = countActualRemainingErrors(gridData);
+            remainingErrors = actualCount > 0 ? actualCount : built.actualErrors;
+
+            document.getElementById('remaining-errors-text').textContent = `${remainingErrors}こ`;
+            selectedCell = { col: -1, row: -1 };
+
+            renderGenkouGrid();
+            document.getElementById('loading-overlay').classList.add('hidden');
+            setFeedbackMessage('');
+        }
+
+        function setFeedbackMessage(msg, type = 'info') {
+            const bar = document.getElementById('feedback-bar');
+            if (!msg) {
+                bar.textContent = '';
+                bar.classList.add('hidden');
+                return;
+            }
+            bar.classList.remove('hidden');
+            bar.textContent = msg;
+            bar.className = 'w-full rounded-xl px-4 py-2 mb-3 text-center font-bold text-sm sm:text-base shadow-sm min-h-[42px] flex items-center justify-center transition-all border-2 ';
+            if (type === 'success') {
+                bar.className += 'bg-emerald-50 border-emerald-400 text-emerald-800';
+            } else if (type === 'error') {
+                bar.className += 'bg-rose-50 border-rose-400 text-rose-800';
+            } else {
+                bar.className += 'bg-white/95 border-amber-300 text-amber-900';
+            }
+        }
+
+        function updateHintButtonUI() {
+            const btn = document.getElementById('btn-hint');
+            const txt = document.getElementById('hint-remaining-text');
+            if (!btn || !txt) return;
+            txt.textContent = `あと ${hintsRemaining}かい`;
+            if (hintsRemaining <= 0) {
+                btn.classList.add('opacity-50', 'cursor-not-allowed');
+            } else {
+                btn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        function useHint() {
+            if (isStageClearing) return;
+            if (hintsRemaining <= 0) {
+                playSound('wrong');
+                setFeedbackMessage('💡 ヒントは もう 3かい つかったよ！ じぶんで さがしてみよう！', 'error');
+                return;
+            }
+
+            // グリッド上でまだ直っていない間違いのマスを探す（ヒントが0になるまで確実に特定する）
+            let targetCell = null;
+            for (let c = 0; c < currentCols; c++) {
+                for (let r = 0; r < currentRows; r++) {
+                    if (gridData[c][r].isError) {
+                        targetCell = gridData[c][r];
+                        break;
+                    }
+                }
+                if (targetCell) break;
+            }
+
+            // 盤面上に直接のisErrorセルが見つからない場合でも、セグメントデータ内の未修正エラーから対象セルを確実に特定
+            if (!targetCell) {
+                for (let sIdx = 0; sIdx < essaySegments.length; sIdx++) {
+                    const seg = essaySegments[sIdx];
+                    const hasSegErr = seg.indentError || seg.newLineError || seg.dialogueWrapError || seg.falseBreakError || Object.keys(seg.charErrors).length > 0;
+                    if (!hasSegErr) continue;
+
+                    const missingIndices = Object.keys(seg.charErrors).map(Number).sort((a, b) => a - b);
+                    const targetCharIdx = seg.falseBreakError
+                        ? seg.falseBreakAt
+                        : (missingIndices.length > 0 ? missingIndices[0] : 0);
+
+                    let bestCell = null;
+                    let lastValidCell = null;
+                    for (let c = 0; c < currentCols; c++) {
+                        for (let r = 0; r < currentRows; r++) {
+                            const cell = gridData[c][r];
+                            if (cell.segId === sIdx) {
+                                lastValidCell = cell;
+                                if (!bestCell && (cell.charIdx === null || cell.charIdx >= targetCharIdx)) {
+                                    bestCell = cell;
+                                }
+                            }
+                        }
+                    }
+                    targetCell = bestCell || lastValidCell;
+                    if (targetCell) {
+                        if (!targetCell.errorInfo) {
+                            let hintMsg = 'ここを なおそう！';
+                            if (seg.indentError) hintMsg = 'だんらくの さいしょは 1マス あけよう！（スペースボタン）';
+                            else if (seg.dialogueWrapError) hintMsg = 'かいわぶんが 2ぎょうめ以降に つづくときは、ぎょうの あたまを 1マス あけよう！（スペースボタン）';
+                            else if (seg.newLineError) hintMsg = 'かいわぶんでは、まえのぶんのさいごでかいぎょうする。どうようにかいわぶんのあとでもかいぎょうするよ！（かいぎょうボタン）';
+                            else if (seg.falseBreakError) hintMsg = 'ここは かいぎょう しなくて いいよ！（BS･DELボタン）';
+                            else if (missingIndices.length > 0) {
+                                const errObj = seg.charErrors[missingIndices[0]];
+                                if (errObj && errObj.type === 'EXTRA_MID_SPACE') {
+                                    hintMsg = 'ぶんの とちゅうに いらない スペースが はいっているよ！（BS･DELボタン）';
+                                } else {
+                                    hintMsg = getHintForMissingChar(errObj ? errObj.type : '', seg.isDialogue);
+                                }
+                            }
+                            targetCell.errorInfo = { hint: hintMsg };
+                        }
+                        break;
+                    }
+                }
+            }
+
+            // それでも見つからない場合（盤面外溢れ等）は盤面上の最後の文字マスをフォールバックとして点灯させる
+            if (!targetCell) {
+                for (let c = currentCols - 1; c >= 0; c--) {
+                    for (let r = currentRows - 1; r >= 0; r--) {
+                        if (gridData[c][r].char !== '' || gridData[c][r].segId !== null) {
+                            targetCell = gridData[c][r];
+                            break;
+                        }
+                    }
+                    if (targetCell) break;
+                }
+            }
+
+            if (!targetCell) return;
+
+            hintsRemaining--;
+            updateHintButtonUI();
+            playSound('select');
+
+            selectedCell = { col: targetCell.col, row: targetCell.row };
+            hintCell = { col: targetCell.col, row: targetCell.row };
+            renderGenkouGrid();
+
+            const hintText = targetCell.errorInfo ? targetCell.errorInfo.hint : 'この へんを よく みてみよう！';
+            setFeedbackMessage(`💡 ヒント：${hintText}`, 'info');
+        }
+
+        function renderGenkouGrid() {
+            const container = document.getElementById('genkou-container');
+            container.innerHTML = '';
+
+            // 画面サイズに応じて1マスの大きさを自動調整（スマホでもPCでも見やすく）
+            const isMobile = window.innerWidth < 640;
+            const cellSize = isMobile
+                ? Math.max(26, Math.min(34, Math.floor((window.innerWidth - 135) / Math.min(currentCols, 9))))
+                : Math.max(32, Math.min(44, Math.floor(460 / currentRows)));
+            const fontSize = Math.floor(cellSize * 0.62);
+
+            for (let c = 0; c < currentCols; c++) {
+                const colDiv = document.createElement('div');
+                colDiv.className = 'genkou-col';
+
+                for (let r = 0; r < currentRows; r++) {
+                    const cellData = gridData[c][r];
+                    const cellDiv = document.createElement('div');
+                    cellDiv.className = 'genkou-cell';
+                    cellDiv.style.width = `${cellSize}px`;
+                    cellDiv.style.height = `${cellSize}px`;
+                    cellDiv.style.fontSize = `${fontSize}px`;
+
+                    if (selectedCell.col === c && selectedCell.row === r) {
+                        cellDiv.classList.add('selected');
+                    }
+                    if (hintCell && hintCell.col === c && hintCell.row === r) {
+                        cellDiv.classList.add('hint-blink');
+                    }
+                    if (cellData.justFixed) {
+                        cellDiv.classList.add('fixed-highlight');
+                        cellData.justFixed = false;
+                    }
+
+                    if (cellData.char === '。」') {
+                        const wrap = document.createElement('div');
+                        wrap.className = 'cell-combined-close';
+                        const maru = document.createElement('span');
+                        maru.className = 'mark-maru';
+                        maru.textContent = '。';
+                        const kagi = document.createElement('span');
+                        kagi.className = 'mark-kagi';
+                        kagi.textContent = '」';
+                        wrap.appendChild(maru);
+                        wrap.appendChild(kagi);
+                        cellDiv.appendChild(wrap);
+                    } else {
+                        const mainChar = cellData.char || '';
+                        if (mainChar === 'ー' || mainChar === '〜' || mainChar === '…' || mainChar === '（' || mainChar === '）') {
+                            cellDiv.classList.add('char-vertical-rotatable');
+                        }
+                        cellDiv.textContent = mainChar;
+                    }
+
+                    // ぶら下がりの句読点・閉じかっこがある場合は、一番下の枠の外側に縦に配置
+                    if (cellData.burasage) {
+                        cellDiv.classList.add('has-burasage');
+                        const buraSpan = document.createElement('span');
+                        buraSpan.className = 'burasage-overflow';
+                        if (cellData.burasage === '。」') {
+                            const wrap = document.createElement('div');
+                            wrap.className = 'cell-combined-close';
+                            const maru = document.createElement('span');
+                            maru.className = 'mark-maru';
+                            maru.textContent = '。';
+                            const kagi = document.createElement('span');
+                            kagi.className = 'mark-kagi';
+                            kagi.textContent = '」';
+                            wrap.appendChild(maru);
+                            wrap.appendChild(kagi);
+                            buraSpan.appendChild(wrap);
+                        } else {
+                            buraSpan.textContent = cellData.burasage;
+                        }
+                        cellDiv.appendChild(buraSpan);
+                    }
+
+                    cellDiv.onclick = () => {
+                        playSound('select');
+                        selectedCell = { col: c, row: r };
+                        renderGenkouGrid();
+                    };
+
+                    colDiv.appendChild(cellDiv);
+                }
+                container.appendChild(colDiv);
+            }
+        }
+
+        // ==========================================
+        // 9. ユーザーの修正操作判定＆エフェクト
+        // ==========================================
+        function triggerBigCircleAnimation() {
+            const overlay = document.getElementById('big-circle-overlay');
+            overlay.classList.remove('hidden');
+            // アニメーション再トリガー
+            const circle = overlay.firstElementChild;
+            circle.classList.remove('big-circle-anim');
+            void circle.offsetWidth;
+            circle.classList.add('big-circle-anim');
+
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+            }, 820);
+        }
+
+        function handleActionButton(action) {
+            if (isStageClearing) return;
+            if (selectedCell.col < 0 || selectedCell.row < 0) {
+                playSound('wrong');
+                setFeedbackMessage('まずは なおしたい マスを タップして えらぼう！', 'error');
+                return;
+            }
+            const cell = gridData[selectedCell.col]?.[selectedCell.row];
+            if (!cell) return;
+
+            // 選択したマスにエラーがあるか判定
+            if (!cell.isError || !cell.errorInfo) {
+                // すぐ隣のマス（例：句読点を打つ場所の1つ前や、スペースを入れる場所の隣）を押した場合の親切判定
+                playSound('wrong');
+                setFeedbackMessage('ここは まちがっていないよ！ ほかの マスを さがしてみよう！', 'error');
+                return;
+            }
+
+            const err = cell.errorInfo;
+            let isCorrectAction = false;
+
+            if (err.type === 'INDENT_MISSING' && action === 'SPACE') {
+                const seg = essaySegments[err.segId];
+                seg.hasIndent = true;
+                seg.indentError = false;
+                isCorrectAction = true;
+            } else if (err.type === 'DIALOGUE_WRAP_INDENT_MISSING' && action === 'SPACE') {
+                const seg = essaySegments[err.segId];
+                seg.hasDialogueWrapIndent = true;
+                seg.dialogueWrapError = false;
+                isCorrectAction = true;
+            } else if (err.type === 'NEWLINE_MISSING' && action === '↵') {
+                const seg = essaySegments[err.segId];
+                seg.hasNewLineBefore = true;
+                seg.newLineError = false;
+                isCorrectAction = true;
+            } else if (err.type === 'FALSE_BREAK' && action === 'BS') {
+                const seg = essaySegments[err.segId];
+                seg.falseBreakError = false;
+                seg.falseBreakAt = -1;
+                isCorrectAction = true;
+            } else if (err.type === 'MISSING_TEN' && (action === '、' || (essaySegments[err.segId]?.isDialogue && action === '。'))) {
+                const seg = essaySegments[err.segId];
+                seg.chars[err.charIdx] = action;
+                delete seg.charErrors[err.charIdx];
+                isCorrectAction = true;
+            } else if (err.type === 'MISSING_MARU' && (action === '。' || (essaySegments[err.segId]?.isDialogue && action === '、'))) {
+                const seg = essaySegments[err.segId];
+                seg.chars[err.charIdx] = action;
+                delete seg.charErrors[err.charIdx];
+                isCorrectAction = true;
+            } else if (err.type === 'MISSING_OPEN_KAGI' && action === '「') {
+                const seg = essaySegments[err.segId];
+                delete seg.charErrors[err.charIdx];
+                isCorrectAction = true;
+            } else if (err.type === 'MISSING_CLOSE_KAGI' && action === '。」') {
+                const seg = essaySegments[err.segId];
+                delete seg.charErrors[err.charIdx];
+                delete seg.charErrors[err.charIdx + 1];
+                isCorrectAction = true;
+            } else if (err.type === 'EXTRA_MID_SPACE' && action === 'BS') {
+                const seg = essaySegments[err.segId];
+                delete seg.charErrors[err.charIdx];
+                seg.chars.splice(err.charIdx, 1);
+                // 削除位置より後ろにある charErrors / falseBreakAt のインデックスを1つ詰める
+                const shiftedErrors = {};
+                Object.keys(seg.charErrors).forEach((k) => {
+                    const idx = Number(k);
+                    if (idx > err.charIdx) {
+                        shiftedErrors[idx - 1] = seg.charErrors[idx];
+                    } else {
+                        shiftedErrors[idx] = seg.charErrors[idx];
+                    }
+                });
+                seg.charErrors = shiftedErrors;
+                if (seg.falseBreakError && seg.falseBreakAt > err.charIdx) {
+                    seg.falseBreakAt -= 1;
+                }
+                isCorrectAction = true;
+            }
+
+            if (isCorrectAction) {
+                // 大正解！
+                playSound('correct');
+                triggerBigCircleAnimation();
+
+                // 直した箇所のヒント点灯を解除
+                hintCell = null;
+
+                // グリッド再構築＆直した箇所をハイライト
+                gridData = rebuildGridFromSegments(essaySegments, currentRows, currentCols);
+                if (gridData[selectedCell.col]?.[selectedCell.row]) {
+                    gridData[selectedCell.col][selectedCell.row].justFixed = true;
+                }
+
+                // 1箇所訂正に成功するごとに、残り間違い数を確実に1ずつ減らす
+                remainingErrors = Math.max(0, remainingErrors - 1);
+                // 盤面で操作可能なエラーが0になり、セグメント側にも未修正のエラーが一切残っていない場合のみ0とする
+                const actualRemainingOnBoard = countActualRemainingErrors(gridData);
+                const segmentRemaining = countSegmentRemainingErrors(essaySegments);
+                if (actualRemainingOnBoard === 0 && segmentRemaining === 0) {
+                    remainingErrors = 0;
+                }
+                document.getElementById('remaining-errors-text').textContent = `${remainingErrors}こ`;
+                renderGenkouGrid();
+
+                if (remainingErrors === 0) {
+                    setFeedbackMessage('かくにんができたら、タップしよう', 'success');
+                    isStageClearing = true;
+                    selectedCell = { col: -1, row: -1 };
+                    renderGenkouGrid();
+                    const confirmBar = document.getElementById('stage-complete-confirm-bar');
+                    if (confirmBar) confirmBar.classList.remove('hidden');
+                    setTimeout(() => {
+                        const onTapProceed = (ev) => {
+                            if (!isStageClearing) return;
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            document.removeEventListener('pointerdown', onTapProceed, true);
+                            confirmAndProceedStageClear();
+                        };
+                        document.addEventListener('pointerdown', onTapProceed, true);
+                    }, 350);
+                } else {
+                    setFeedbackMessage(`⭕ せいかい！ あと ${remainingErrors}こ まちがいが あるよ！`, 'success');
+                }
+            } else {
+                // 間違いのマスは合っているが、押したボタンが違う場合
+                playSound('wrong');
+                setFeedbackMessage(`おしい！ ここは まちがっているけど、ちがう ボタンだよ！`, 'error');
+            }
+        }
+
+        function confirmAndProceedStageClear() {
+            playSound('select');
+            const confirmBar = document.getElementById('stage-complete-confirm-bar');
+            if (confirmBar) confirmBar.classList.add('hidden');
+            onStageClear();
+        }
+
+        // キーボード操作サポート（PCで矢印キーやBackspace・Enterでも操作可能に）
+        window.addEventListener('keydown', (e) => {
+            if (document.getElementById('screen-game').classList.contains('hidden')) return;
+            if (isStageClearing) return;
+
+            if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key) && (selectedCell.col < 0 || selectedCell.row < 0)) {
+                e.preventDefault();
+                selectedCell = { col: 0, row: 0 };
+                renderGenkouGrid();
+                return;
+            }
+
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                selectedCell.row = Math.min(currentRows - 1, selectedCell.row + 1);
+                renderGenkouGrid();
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                selectedCell.row = Math.max(0, selectedCell.row - 1);
+                renderGenkouGrid();
+            } else if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                selectedCell.col = Math.min(currentCols - 1, selectedCell.col + 1);
+                renderGenkouGrid();
+            } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                selectedCell.col = Math.max(0, selectedCell.col - 1);
+                renderGenkouGrid();
+            } else if (e.key === 'Backspace' || e.key === 'Delete') {
+                e.preventDefault();
+                handleActionButton('BS');
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                handleActionButton('↵');
+            } else if (e.key === ' ') {
+                e.preventDefault();
+                handleActionButton('SPACE');
+            }
+        });
+
+        // ==========================================
+        // 10. ステージクリア時の煙＆進化アニメーション演出
+        // ==========================================
+        function onStageClear() {
+            const jobId = gameState.currentJob;
+            const currentStage = gameState.currentStage;
+            const job = JOBS[jobId];
+
+            // ステージ10（最終段階）クリア時は豪華エンディング画面へ！
+            if (currentStage >= 9) {
+                if (!gameState.clearedJobs.includes(jobId)) {
+                    gameState.clearedJobs.push(jobId);
+                }
+                gameState.jobClearCounts[jobId] = (gameState.jobClearCounts[jobId] || 0) + 1;
+                gameState.currentJob = null;
+                gameState.currentStage = 0;
+                saveProgress();
+                showEndingScreen(jobId);
+                return;
+            }
+
+            // 次の段階へ進む成長演出モーダルを表示
+            const nextStage = currentStage + 1;
+            gameState.currentStage = nextStage;
+            saveProgress();
+
+            const modal = document.getElementById('modal-evolution');
+            const canvas = document.getElementById('evo-char-canvas');
+            const fxLayer = document.getElementById('evo-fx-layer');
+            const nextBtn = document.getElementById('btn-next-stage');
+            const titleEl = document.getElementById('evo-title');
+            const descEl = document.getElementById('evo-desc');
+
+            nextBtn.classList.add('hidden');
+            fxLayer.innerHTML = '';
+            titleEl.textContent = 'おや…… ようすが かわってきたよ！';
+            descEl.textContent = `「${STAGE_NAMES[currentStage]}」から……`;
+
+            // 進化前の姿を描画
+            drawCharacterSprite(canvas, jobId, currentStage, true);
+            modal.classList.remove('hidden');
+
+            // 0.6秒後に煙がもくもく上がるエフェクト
+            setTimeout(() => {
+                playSound('smoke');
+                for (let i = 0; i < 18; i++) {
+                    const puff = document.createElement('div');
+                    puff.className = 'smoke-puff';
+                    const size = 45 + Math.random() * 65;
+                    puff.style.width = `${size}px`;
+                    puff.style.height = `${size}px`;
+                    puff.style.left = `${20 + Math.random() * 60}%`;
+                    puff.style.top = `${30 + Math.random() * 50}%`;
+                    puff.style.setProperty('--tx', `${(Math.random() - 0.5) * 140}px`);
+                    puff.style.setProperty('--ty', `${-60 - Math.random() * 110}px`);
+                    puff.style.animationDelay = `${Math.random() * 0.35}s`;
+                    fxLayer.appendChild(puff);
+                }
+            }, 550);
+
+            // 1.5秒後に煙が晴れて次の段階の姿に変化＋キラキラ＋ファンファーレ！
+            setTimeout(() => {
+                playSound('evolve');
+                drawCharacterSprite(canvas, jobId, nextStage, true);
+                canvas.style.transform = 'scale(1.15)';
+                setTimeout(() => { canvas.style.transform = 'scale(1)'; }, 350);
+
+                // キラキラ星エフェクト
+                for (let i = 0; i < 12; i++) {
+                    const star = document.createElement('div');
+                    star.className = 'sparkle-star text-2xl sm:text-3xl';
+                    star.textContent = i % 2 === 0 ? '✨' : '⭐';
+                    star.style.left = `${10 + Math.random() * 80}%`;
+                    star.style.top = `${10 + Math.random() * 80}%`;
+                    star.style.animationDelay = `${Math.random() * 0.4}s`;
+                    fxLayer.appendChild(star);
+                }
+
+                titleEl.textContent = `✨ ${job.name}が せいちょうした！ ✨`;
+                descEl.textContent = `「${STAGE_NAMES[nextStage]}」に なったよ！`;
+                nextBtn.classList.remove('hidden');
+            }, 1550);
+        }
+
+        function proceedAfterEvolution() {
+            playSound('select');
+            document.getElementById('modal-evolution').classList.add('hidden');
+            startStage(gameState.currentJob, gameState.currentStage);
+        }
+
+        // ==========================================
+        // 11. 全10ステージクリア・花火＆紙吹雪エンディング
+        // ==========================================
+        let fireworksAnimId = null;
+
+        function showEndingScreen(jobId) {
+            const job = JOBS[jobId];
+            document.getElementById('ending-job-message').textContent = `りっぱな「${job.name}（${STAGE_NAMES[9]}）」に せいちょうしたね！`;
+            drawCharacterSprite(document.getElementById('ending-char-canvas'), jobId, 9, true);
+            showScreen('screen-ending');
+            playSound('ending');
+            startFireworksAndConfetti();
+        }
+
+        function finishEndingToMenu() {
+            playSound('select');
+            stopFireworksAndConfetti();
+            updateTitleScreenUI();
+            showScreen('screen-title');
+        }
+
+        function startFireworksAndConfetti() {
+            const canvas = document.getElementById('fireworks-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const particles = [];
+            const confetti = [];
+            const colors = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff99c8', '#ffffff'];
+
+            // 紙吹雪の初期化
+            for (let i = 0; i < 90; i++) {
+                confetti.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height - canvas.height,
+                    w: 8 + Math.random() * 8,
+                    h: 5 + Math.random() * 6,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    speedY: 2 + Math.random() * 3.5,
+                    speedX: (Math.random() - 0.5) * 2,
+                    angle: Math.random() * Math.PI * 2,
+                    spin: (Math.random() - 0.5) * 0.15
+                });
+            }
+
+            function spawnFirework() {
+                const cx = canvas.width * (0.15 + Math.random() * 0.7);
+                const cy = canvas.height * (0.15 + Math.random() * 0.45);
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                for (let i = 0; i < 42; i++) {
+                    const angle = (Math.PI * 2 * i) / 42 + (Math.random() - 0.5) * 0.1;
+                    const speed = 2 + Math.random() * 5.5;
+                    particles.push({
+                        x: cx,
+                        y: cy,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        alpha: 1,
+                        color: color,
+                        radius: 2.5 + Math.random() * 2.5
+                    });
+                }
+            }
+
+            let frameCount = 0;
+            spawnFirework();
+
+            function loop() {
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                frameCount++;
+                if (frameCount % 38 === 0) {
+                    spawnFirework();
+                }
+
+                // 花火パーティクル更新
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.06; // 重力
+                    p.alpha -= 0.015;
+                    if (p.alpha <= 0) {
+                        particles.splice(i, 1);
+                        continue;
+                    }
+                    ctx.save();
+                    ctx.globalAlpha = p.alpha;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // 紙吹雪更新
+                confetti.forEach(c => {
+                    c.y += c.speedY;
+                    c.x += c.speedX + Math.sin(c.angle) * 0.8;
+                    c.angle += c.spin;
+                    if (c.y > canvas.height) {
+                        c.y = -15;
+                        c.x = Math.random() * canvas.width;
+                    }
+                    ctx.save();
+                    ctx.translate(c.x, c.y);
+                    ctx.rotate(c.angle);
+                    ctx.fillStyle = c.color;
+                    ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+                    ctx.restore();
+                });
+
+                fireworksAnimId = requestAnimationFrame(loop);
+            }
+            loop();
+        }
+
+        function stopFireworksAndConfetti() {
+            if (fireworksAnimId) {
+                cancelAnimationFrame(fireworksAnimId);
+                fireworksAnimId = null;
+            }
+        }
+
+        // ==========================================
+        // 12. 殿堂入り・1〜10成長絵巻アニメーション鑑賞モーダル
+        // ==========================================
+        let hofAnimTimer = null;
+
+        function openHofAnimationModal(jobId) {
+            const job = JOBS[jobId];
+            const modal = document.getElementById('modal-hof');
+            const titleEl = document.getElementById('hof-modal-job-title');
+            const stageLabelEl = document.getElementById('hof-modal-stage-label');
+            const canvas = document.getElementById('hof-anim-canvas');
+            const stepsBar = document.getElementById('hof-steps-bar');
+
+            titleEl.textContent = `${job.name}の せいちょうえまき`;
+            modal.classList.remove('hidden');
+
+            // 1〜10のステップ表示生成
+            stepsBar.innerHTML = '';
+            for (let i = 0; i < 10; i++) {
+                const dot = document.createElement('div');
+                dot.id = `hof-step-${i}`;
+                dot.className = 'py-1 rounded-lg text-xs font-extrabold border transition-all bg-slate-100 text-slate-500 border-slate-300';
+                dot.textContent = `${i + 1}`;
+                stepsBar.appendChild(dot);
+            }
+
+            let step = 0;
+            function renderHofStep() {
+                drawCharacterSprite(canvas, jobId, step, true);
+                stageLabelEl.textContent = `${STAGE_NAMES[step]}`;
+
+                for (let i = 0; i < 10; i++) {
+                    const el = document.getElementById(`hof-step-${i}`);
+                    if (!el) continue;
+                    if (i === step) {
+                        el.className = 'py-1 rounded-lg text-xs font-extrabold border-2 transition-all bg-amber-400 text-white border-amber-600 scale-110 shadow';
+                    } else if (i < step) {
+                        el.className = 'py-1 rounded-lg text-xs font-extrabold border transition-all bg-purple-100 text-purple-700 border-purple-300';
+                    } else {
+                        el.className = 'py-1 rounded-lg text-xs font-extrabold border transition-all bg-slate-100 text-slate-400 border-slate-200';
+                    }
+                }
+
+                step = (step + 1) % 10;
+            }
+
+            renderHofStep();
+            startMusicBoxBGM();
+
+            if (hofAnimTimer) clearInterval(hofAnimTimer);
+            hofAnimTimer = setInterval(renderHofStep, 1200);
+        }
+
+        function closeHofModal() {
+            playSound('select');
+            if (hofAnimTimer) {
+                clearInterval(hofAnimTimer);
+                hofAnimTimer = null;
+            }
+            stopMusicBoxBGM();
+            document.getElementById('modal-hof').classList.add('hidden');
+        }
+
+        // リサイズ時に原稿用紙のサイズを自動再調整
+        window.addEventListener('resize', () => {
+            if (!document.getElementById('screen-game').classList.contains('hidden') && gridData.length > 0) {
+                renderGenkouGrid();
+            }
+        });
+
+        // 起動時初期化
+        window.onload = function () {
+            loadKanjiGradeSetting();
+            loadSaveData();
+        };
+    </script>
+</body>
+</html>
